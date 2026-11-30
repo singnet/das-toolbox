@@ -122,7 +122,7 @@ class LogsCli(CommandGroup):
         }
 
     def run(self, service_name: str, follow: bool, tail: int):
-        container: ContainerManager | None = self.available_containers.get(service_name)
+        container: ContainerManager = self.available_containers.get(service_name)
 
         if container is None:
             self.stdout(
