@@ -20,6 +20,7 @@ from controllers.config_controllers import router as config_router
 from controllers.metrics_controllers import router as metrics_router
 from controllers.query_controllers import router as query_router
 from controllers.dashboard_controllers import router as dashboard_router
+from controllers.logs_controllers import router as logs_router
 
 
 @asynccontextmanager
@@ -61,6 +62,7 @@ dashboard_app.add_middleware(
 # Add any new routers here:
 dashboard_app.include_router(database_router)
 dashboard_app.include_router(container_router)
+dashboard_app.include_router(logs_router)
 dashboard_app.include_router(profile_router)
 dashboard_app.include_router(config_router)
 dashboard_app.include_router(metrics_router)
