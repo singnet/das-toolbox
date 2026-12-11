@@ -39,6 +39,7 @@ on:
       - synchronize
 
 jobs:
+
   lint:
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
@@ -47,11 +48,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # setup-python only ships Ubuntu/macOS/Windows builds, so it cannot
+      # resolve ~3.11 on the Amazon Linux CodeBuild runner.
       - name: Set up Python
-        uses: actions/setup-python@v4
+        run: |
+          sudo dnf install -y python3.11 python3.11-pip
+          python3.11 -m venv "$HOME/.venv"
+          echo "$HOME/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Cache pip
+        uses: actions/cache@v4
         with:
-          python-version: ~3.11
-          cache: pip
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-3.11-${{ hashFiles('das-cli/src/requirements-dev.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-3.11-
 
       - name: Install dev requirements
         run: pip install -r src/requirements-dev.txt
@@ -65,6 +76,7 @@ jobs:
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
       - build-das-toolbox
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -84,24 +96,32 @@ jobs:
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
       - das-cli-integration-tests
-    needs: 
-      - build-das-toolbox
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: true
 
-      - name: Download das-toolbox artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{github.event.inputs.binary-artifact-name || 'das-toolbox'}}
-          path: dist
+      # AWS env does not set HOME. Bash then writes ~/.das as /.das, while
+      # Python resolves Path.home() from the passwd entry. One HOME keeps
+      # the Bats helpers and das-cli on the same config file.
+      - name: Set HOME
+        run: |
+          mkdir -p /tmp/das-home
+          echo "HOME=/tmp/das-home" >> "$GITHUB_ENV"
 
-      - name: Installing das-toolbox package
+      - name: Set up Python for das-cli
+        working-directory: das-cli/
+        run: |
+          sudo dnf install -y python3.11 python3.11-pip
+          python3.11 -m venv .venv
+
+      - name: Setting up das-toolbox environment
+        working-directory: das-cli/
         run: |-
-          sudo apt -y --autoremove --purge remove das-toolbox || true
-          sudo apt -y --allow-downgrades install ./$(find . -name *.deb -type f | head -n 1)
+          source .venv/bin/activate
+          pip install -e .
+          echo "$(pwd)/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Install requirements
         run: |-
@@ -113,7 +133,7 @@ jobs:
           cd bats-core
           sudo ./install.sh /usr/local
           cd -
-          sudo apt -y update && sudo apt -y install socat lsof
+          sudo dnf install -y socat lsof
 
           # Pin jq to 1.7+ to keep numeric serialization behavior stable in tests.
           curl -fsSL -o /tmp/jq \
