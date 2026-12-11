@@ -40,7 +40,9 @@ on:
 
 jobs:
   lint:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - lint
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,7 +62,9 @@ jobs:
         working-directory: das-cli
 
   build-das-toolbox:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - build-das-toolbox
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -77,7 +81,9 @@ jobs:
           if-no-files-found: "error"
 
   das-cli-integration-tests:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - das-cli-integration-tests
     needs: 
       - build-das-toolbox
     steps:

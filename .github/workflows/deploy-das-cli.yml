@@ -55,7 +55,7 @@ jobs:
     secrets: inherit
 
   deploy-das-toolbox:
-    runs-on: self-hosted
+    runs-on: codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
     if: github.ref == 'refs/heads/master'
     needs: build-with-code-quality
     steps:
