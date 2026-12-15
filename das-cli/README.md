@@ -62,7 +62,7 @@
 1. Set up the repository:
 
 ```bash
-sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
+sudo bash -c "wget -O - https://singnet.github.io/das-toolbox/setup.sh | bash"
 ```
 
 2. Install the package:
