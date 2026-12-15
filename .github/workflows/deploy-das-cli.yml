@@ -73,6 +73,7 @@ jobs:
         env:
           VERSION: ${{ github.event.inputs.version }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           mapfile -t packages < <(find packages -type f -name '*.deb' | sort)
           if [ "${#packages[@]}" -eq 0 ]; then
