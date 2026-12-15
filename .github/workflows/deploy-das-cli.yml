@@ -55,23 +55,27 @@ jobs:
     secrets: inherit
 
   deploy-das-toolbox:
-    runs-on: codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+    runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/master'
-    needs: build-with-code-quality
+    needs:
+      - build-with-code-quality
+      - tag
+    permissions:
+      contents: write
     steps:
-      - name: Set up SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
-
       - name: Download das-toolbox artifact
         uses: actions/download-artifact@v4
         with:
-          name: das-toolbox 
+          name: das-toolbox
           path: packages
 
-      - name: Copy files to server
+      - name: Upload package to the GitHub release
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
-          scp -r packages/* ${{ secrets.SERVER_USERNAME }}@${{ secrets.SERVER_HOST }}:${{ vars.SERVER_DEB_PACKAGES_PATH }}
+          mapfile -t packages < <(find packages -type f -name '*.deb' | sort)
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "No .deb package found to upload." >&2
+            exit 1
+          fi
+          gh release upload "$VERSION" "${packages[@]}" --clobber
