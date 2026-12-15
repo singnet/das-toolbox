@@ -1,16 +1,24 @@
 #!/bin/bash
-# Build a signed APT repository from .deb files.
-# The output directory is the HTTP root: dists/, pool/, das-toolbox.gpg, setup.sh.
+# Build an APT Repo.
+#
+# Every version already present in the prior repository stays in the index.
+# Debs passed to this run are added. Publishing the same package version again
+# replaces only that version. The output keeps the reprepro database and pool
+# so the next publication can continue from this state.
+#
+# The output directory is the HTTP root: dists/, pool/, db/, conf/,
+# das-toolbox.gpg, setup.sh.
 
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-    echo "Usage: $0 <deb-directory> <output-directory>" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+    echo "Usage: $0 <deb-directory> <output-directory> [prior-repository]" >&2
     exit 1
 fi
 
 deb_dir=$1
 output_dir=$2
+prior_dir=${3:-}
 codename=${APT_CODENAME:-stable}
 if [ -z "${APT_REPO_URL:-}" ]; then
     echo "APT_REPO_URL is required." >&2
@@ -34,13 +42,6 @@ if [ "${#debs[@]}" -eq 0 ]; then
     echo "No .deb package found in $deb_dir" >&2
     exit 1
 fi
-
-declare -A architectures=()
-for deb in "${debs[@]}"; do
-    architecture=$(dpkg-deb -f "$deb" Architecture)
-    architectures["$architecture"]=1
-done
-architecture_list="${!architectures[*]}"
 
 gpg_home=$(mktemp -d)
 chmod 700 "$gpg_home"
@@ -82,7 +83,56 @@ if [ -n "${APT_GPG_PASSPHRASE:-}" ]; then
         --local-user "$fingerprint" --sign --output /dev/null 3<<< "$APT_GPG_PASSPHRASE"
 fi
 
+has_prior_database=0
+if [ -n "$prior_dir" ] && [ -f "${prior_dir}/db/packages.db" ]; then
+    has_prior_database=1
+fi
+
 rm -rf "$output_dir"
+mkdir -p "$output_dir"
+if [ -n "$prior_dir" ] && [ -d "$prior_dir" ]; then
+    cp -a "${prior_dir}/." "$output_dir/"
+fi
+
+declare -A architectures=()
+declare -A debs_to_add=()
+
+remember_architecture() {
+    local deb="$1"
+    local architecture
+
+    architecture=$(dpkg-deb -f "$deb" Architecture)
+    architectures["$architecture"]=1
+}
+
+if [ -d "${output_dir}/pool" ]; then
+    while IFS= read -r -d '' existing_deb; do
+        remember_architecture "$existing_deb"
+        if [ "$has_prior_database" -eq 0 ]; then
+            package_name=$(dpkg-deb -f "$existing_deb" Package)
+            package_version=$(dpkg-deb -f "$existing_deb" Version)
+            debs_to_add["${package_name}|${package_version}"]=$existing_deb
+        fi
+    done < <(find "${output_dir}/pool" -type f -name '*.deb' -print0)
+fi
+
+for deb in "${debs[@]}"; do
+    remember_architecture "$deb"
+    package_name=$(dpkg-deb -f "$deb" Package)
+    package_version=$(dpkg-deb -f "$deb" Version)
+    debs_to_add["${package_name}|${package_version}"]=$deb
+done
+
+if [ "${#architectures[@]}" -eq 0 ]; then
+    echo "No package architectures found." >&2
+    exit 1
+fi
+architecture_list="${!architectures[*]}"
+
+if [ "$has_prior_database" -eq 0 ]; then
+    rm -rf "${output_dir}/dists" "${output_dir}/db"
+fi
+
 mkdir -p "$output_dir/conf"
 cat > "$output_dir/conf/distributions" <<EOF
 Origin: DAS Toolbox
@@ -96,7 +146,27 @@ cat > "$output_dir/conf/options" <<'EOF'
 verbose
 EOF
 
-reprepro -b "$output_dir" includedeb "$codename" "${debs[@]}"
+version_is_published() {
+    local package_name="$1"
+    local package_version="$2"
+    local listed
+
+    listed=$(reprepro -b "$output_dir" list "$codename" "$package_name" 2>/dev/null || true)
+    printf '%s\n' "$listed" | awk -v version="$package_version" '$NF == version { found = 1 } END { exit found ? 0 : 1 }'
+}
+
+for package_key in "${!debs_to_add[@]}"; do
+    deb=${debs_to_add[$package_key]}
+    package_name=${package_key%%|*}
+    package_version=${package_key#*|}
+
+    if [ "$has_prior_database" -eq 1 ] && version_is_published "$package_name" "$package_version"; then
+        reprepro -b "$output_dir" remove "$codename" "$package_name" "$package_version"
+    fi
+
+    reprepro -b "$output_dir" includedeb "$codename" "$deb"
+done
+
 gpg --batch --export "$fingerprint" > "$output_dir/das-toolbox.gpg"
 : > "$output_dir/.nojekyll"
 
@@ -114,10 +184,14 @@ apt-get update
 EOF
 chmod 755 "$output_dir/setup.sh"
 
-rm -rf "$output_dir/db" "$output_dir/conf"
-
 echo "APT repository written to $output_dir"
 echo "Codename: $codename"
 echo "Architectures: $architecture_list"
-echo "Packages:"
-printf '  %s\n' "${debs[@]}"
+if [ "$has_prior_database" -eq 1 ]; then
+    echo "Kept the published reprepro database and added:"
+else
+    echo "Indexed packages:"
+fi
+for deb in "${debs_to_add[@]}"; do
+    printf '  %s\n' "$deb"
+done

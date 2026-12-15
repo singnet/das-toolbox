@@ -12,6 +12,10 @@ setup() {
      chmod +r "$test_fixtures_dir/metta/animals.metta"
 }
 
+teardown() {
+    chmod +r "$test_fixtures_dir/metta/animals.metta" 2>/dev/null || true
+}
+
 @test "Checking if MeTTa Check command is disabled" {
     use_missing_config_path
 

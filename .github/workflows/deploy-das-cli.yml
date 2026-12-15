@@ -72,6 +72,11 @@ jobs:
           name: das-toolbox
           path: packages
 
+      - name: Download published APT repository
+        env:
+          APT_REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: bash scripts/fetch-apt-repo.sh "$APT_REPO_URL" apt-repo-prev
+
       - name: Build APT repository
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_KEY }}
@@ -80,7 +85,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y reprepro
-          bash scripts/build-apt-repo.sh packages apt-repo
+          bash scripts/build-apt-repo.sh packages apt-repo apt-repo-prev
 
       - name: Upload APT repository
         uses: actions/upload-pages-artifact@v3
