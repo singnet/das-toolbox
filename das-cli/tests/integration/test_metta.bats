@@ -167,14 +167,39 @@ teardown() {
 }
 
 @test "Loading a MeTTa file without read permission" {
-    local metta_file_path="$test_fixtures_dir/metta/animals.metta"
+    local metta_file_path
+    metta_file_path="$(mktemp --suffix=.metta)"
+    cp "$test_fixtures_dir/metta/animals.metta" "$metta_file_path"
 
-    chmod -r "$metta_file_path"
+    if [ "$(id -u)" -eq 0 ]; then
+        local docker_socket="/var/run/docker.sock"
+        local docker_socket_mode=""
 
-    run das-cli metta load "$metta_file_path"
+        if ! id -u das-perm >/dev/null 2>&1; then
+            useradd --system --create-home --shell /sbin/nologin das-perm
+        fi
+        chown das-perm:das-perm "$metta_file_path"
+        chmod 000 "$metta_file_path"
+        chmod a+x "$HOME" "${das_config_dir}"
+        chmod a+r "$das_config_file" "$das_env_file"
+        if [ -S "$docker_socket" ]; then
+            docker_socket_mode="$(stat -c %a "$docker_socket")"
+            chmod 666 "$docker_socket"
+        fi
+        # Root's os.access ignores the mode bits. The check has to run as the
+        # user who owns the unreadable file. das-cli opens the Docker socket
+        # before that check, so this user needs to be able to reach it.
+        run sudo -u das-perm -- env HOME="$HOME" PATH="$PATH" das-cli metta load "$metta_file_path"
+        if [ -n "$docker_socket_mode" ]; then
+            chmod "$docker_socket_mode" "$docker_socket"
+        fi
+    else
+        chmod a-r "$metta_file_path"
+        run das-cli metta load "$metta_file_path"
+    fi
 
     assert_failure 1
     assert_line --partial "does not have correct permissions."
 
-    chmod +r "$metta_file_path"
+    rm -f "$metta_file_path"
 }
