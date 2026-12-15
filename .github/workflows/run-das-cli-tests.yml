@@ -73,6 +73,9 @@ jobs:
         working-directory: das-cli
 
   build-das-toolbox:
+    needs:
+      - lint
+
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
       - build-das-toolbox
@@ -93,6 +96,9 @@ jobs:
           if-no-files-found: "error"
 
   das-cli-integration-tests:
+    needs:
+      - build-das-toolbox
+
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
       - das-cli-integration-tests
