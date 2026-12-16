@@ -5,7 +5,7 @@ RUN apt -y update && apt -y install \
     && curl -fSs https://get.docker.com | bash \
     && pip3 install --upgrade pip setuptools wheel \
     && ln -s $(which python3) /usr/local/bin/python \
-    && bash -c "wget -O - https://singnet.github.io/das-toolbox/setup.sh | bash" \
+    && bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash" \
     && apt clean
 
 RUN cd /tmp && \

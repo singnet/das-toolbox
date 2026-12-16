@@ -62,7 +62,7 @@
 1. Set up the repository:
 
 ```bash
-sudo bash -c "wget -O - https://singnet.github.io/das-toolbox/setup.sh | bash"
+sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
 ```
 
 2. Install the package:
@@ -75,15 +75,6 @@ sudo apt install das-toolbox
 
 ```bash
 das-cli --help
-```
-
-Machines that still point at `http://45.77.4.33/apt-repo` do not receive newer packages. That server is no longer published. Replace the old source, then install again:
-
-```bash
-sudo sed -i '/45\.77\.4\.33/d' /etc/apt/sources.list
-sudo find /etc/apt/sources.list.d -type f -name '*.list' -exec sed -i '/45\.77\.4\.33/d' {} +
-sudo bash -c "wget -O - https://singnet.github.io/das-toolbox/setup.sh | bash"
-sudo apt install das-toolbox
 ```
 
 > This method installs the `.deb` package directly. No `pip` or virtual environment is required.

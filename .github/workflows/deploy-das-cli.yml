@@ -57,14 +57,17 @@ jobs:
   deploy-das-toolbox:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/master'
-    needs:
-      - build-with-code-quality
-      - tag
-    permissions:
-      contents: read
+    needs: build-with-code-quality
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
 
       - name: Download das-toolbox artifact
         uses: actions/download-artifact@v4
@@ -72,37 +75,47 @@ jobs:
           name: das-toolbox
           path: packages
 
-      - name: Download published APT repository
+      - name: Download current APT index
         env:
-          APT_REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
-        run: bash scripts/fetch-apt-repo.sh "$APT_REPO_URL" apt-repo-prev
+          APT_REPO_PATH: ${{ secrets.APT_REPO_PATH }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+        run: |
+          remote="${SERVER_USERNAME}@${SERVER_HOST}"
+          mkdir -p apt-state
+          packages="${APT_REPO_PATH}/dists/stable/main/binary-amd64/Packages"
+          if ssh -i ~/.ssh/id_rsa "$remote" "test -f '${packages}'"; then
+            scp -i ~/.ssh/id_rsa "${remote}:${packages}" apt-state/Packages
+          else
+            : > apt-state/Packages
+          fi
 
-      - name: Build APT repository
+      - name: Update and sign the APT index
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_KEY }}
           APT_GPG_PASSPHRASE: ${{ secrets.APT_PASS }}
-          APT_REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y reprepro
-          bash scripts/build-apt-repo.sh packages apt-repo apt-repo-prev
+          sudo apt-get install -y apt-utils
+          bash scripts/update-apt-index.sh packages apt-state
 
-      - name: Upload APT repository
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: apt-repo
-
-  publish-apt-repository:
-    runs-on: ubuntu-latest
-    needs: deploy-das-toolbox
-    if: github.ref == 'refs/heads/master'
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy APT repository to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Upload package and index
+        env:
+          APT_REPO_PATH: ${{ secrets.APT_REPO_PATH }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+        run: |
+          remote="${SERVER_USERNAME}@${SERVER_HOST}"
+          index="${APT_REPO_PATH}/dists/stable"
+          scp -i ~/.ssh/id_rsa \
+            apt-state/dists/stable/main/binary-amd64/Packages \
+            apt-state/dists/stable/main/binary-amd64/Packages.gz \
+            "${remote}:${index}/main/binary-amd64/"
+          scp -i ~/.ssh/id_rsa \
+            apt-state/dists/stable/Release \
+            apt-state/dists/stable/InRelease \
+            apt-state/dists/stable/Release.gpg \
+            "${remote}:${index}/"
+          while IFS="$(printf '\t')" read -r deb relative; do
+            scp -i ~/.ssh/id_rsa "$deb" "${remote}:${APT_REPO_PATH}/${relative}"
+          done < apt-state/upload-manifest
