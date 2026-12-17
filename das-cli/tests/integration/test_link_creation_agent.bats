@@ -10,10 +10,18 @@ safe_stop() {
     das-cli "$1" stop >/dev/null 2>&1 || true
 }
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple"
 
-    das-cli db start || true
     das-cli attention-broker start || true
 
     link_creation_agent_port=$(extract_port "$(get_config ".agents.link_creation.endpoint")")

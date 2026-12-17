@@ -10,6 +10,15 @@ safe_stop() {
     das-cli "$1" stop >/dev/null 2>&1 || true
 }
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple" || true
 
@@ -18,7 +27,6 @@ setup() {
     stop_listen_port "$query_agent_port" 2>/dev/null || true
 
     das-cli attention-broker start || true
-    das-cli db start || true
     das-cli query-agent stop || true
 }
 
@@ -66,6 +74,8 @@ teardown() {
 
     run is_service_up das-query-engine-40002
     assert_failure
+
+    das-cli db start || true
 }
 
 @test "Start Query Agent when attention broker is not up" {

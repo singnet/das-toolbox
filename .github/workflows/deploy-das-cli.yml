@@ -84,10 +84,17 @@ jobs:
           remote="${SERVER_USERNAME}@${SERVER_HOST}"
           mkdir -p apt-state
           packages="${APT_REPO_PATH}/dists/stable/main/binary-amd64/Packages"
-          if ssh -i ~/.ssh/id_rsa "$remote" "test -f '${packages}'"; then
+          set +e
+          ssh -i ~/.ssh/id_rsa "$remote" "test -f '${packages}'"
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
             scp -i ~/.ssh/id_rsa "${remote}:${packages}" apt-state/Packages
-          else
+          elif [ "$status" -eq 1 ]; then
             : > apt-state/Packages
+          else
+            echo "SSH check for the published Packages file failed with status ${status}." >&2
+            exit "$status"
           fi
 
       - name: Update and sign the APT index
@@ -107,6 +114,9 @@ jobs:
         run: |
           remote="${SERVER_USERNAME}@${SERVER_HOST}"
           index="${APT_REPO_PATH}/dists/stable"
+          while IFS="$(printf '\t')" read -r deb relative; do
+            scp -i ~/.ssh/id_rsa "$deb" "${remote}:${APT_REPO_PATH}/${relative}"
+          done < apt-state/upload-manifest
           scp -i ~/.ssh/id_rsa \
             apt-state/dists/stable/main/binary-amd64/Packages \
             apt-state/dists/stable/main/binary-amd64/Packages.gz \
@@ -116,6 +126,3 @@ jobs:
             apt-state/dists/stable/InRelease \
             apt-state/dists/stable/Release.gpg \
             "${remote}:${index}/"
-          while IFS="$(printf '\t')" read -r deb relative; do
-            scp -i ~/.ssh/id_rsa "$deb" "${remote}:${APT_REPO_PATH}/${relative}"
-          done < apt-state/upload-manifest

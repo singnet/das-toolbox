@@ -153,6 +153,12 @@ _clear_root_runtime_config() {
         skip "Cannot assert the non-sudo path when already running with root privileges"
     fi
 
+    local das_cli_path
+    das_cli_path="$(command -v das-cli)"
+    if [ "$(head -c 2 "$das_cli_path")" = "#!" ]; then
+        skip "update-version sudo check applies to the packaged executable"
+    fi
+
     run das-cli update-version
     assert_failure
     assert_output --partial "Requires 'root' permissions to execute"

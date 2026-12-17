@@ -63,7 +63,7 @@
 
 ```bash
   wget -qO /tmp/das-toolbox.gpg \
-    https://raw.githubusercontent.com/singnet/das-toolbox/apt/das-toolbox.gpg
+    https://raw.githubusercontent.com/singnet/das-toolbox/master/apt/das-toolbox.gpg
   gpg --show-keys /tmp/das-toolbox.gpg
   sudo install -m 0644 /tmp/das-toolbox.gpg /usr/share/keyrings/das-toolbox.gpg
   echo "deb [signed-by=/usr/share/keyrings/das-toolbox.gpg] http://64.177.43.192/apt-repo stable main" \

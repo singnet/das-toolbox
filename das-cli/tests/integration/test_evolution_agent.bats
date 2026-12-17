@@ -6,10 +6,18 @@ load 'libs/utils'
 load 'libs/docker'
 load 'libs/errors'
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple"
 
-    das-cli db start || true
     das-cli attention-broker start || true
     das-cli query-agent start --port-range 12000:12100 || true
 

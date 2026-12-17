@@ -91,6 +91,15 @@ ensure_query_run_stack() {
     assert_success
 }
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple"
 
@@ -99,7 +108,6 @@ setup() {
     stop_listen_port "$query_agent_port" 2>/dev/null || true
 
     das-cli attention-broker start || true
-    das-cli db start || true
     das-cli query-agent stop || true
 }
 

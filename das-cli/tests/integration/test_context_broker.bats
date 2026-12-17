@@ -24,6 +24,15 @@ safe_stop_attention_broker() {
 }
 
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple"
 
@@ -33,7 +42,6 @@ setup() {
 
     stop_listen_port "$context_broker_port" 2>/dev/null || true
 
-    das-cli db start
     das-cli attention-broker start
 
     das-cli query-agent start --port-range 12000:12100 >/dev/null 2>&1 || true

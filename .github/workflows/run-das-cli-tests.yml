@@ -139,7 +139,7 @@ jobs:
           cd bats-core
           sudo ./install.sh /usr/local
           cd -
-          sudo dnf install -y socat lsof
+          sudo dnf install -y socat lsof acl
 
           # Pin jq to 1.7+ to keep numeric serialization behavior stable in tests.
           curl -fsSL -o /tmp/jq \
@@ -148,9 +148,28 @@ jobs:
           sudo install -m 0755 /tmp/jq /usr/local/bin/jq
           jq --version
 
+      - name: Create unprivileged test user
+        run: |
+          if ! id -u das-test >/dev/null 2>&1; then
+            useradd --create-home --shell /bin/bash das-test
+          fi
+          printf 'das-test ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/das-test
+          chmod 440 /etc/sudoers.d/das-test
+          if [ -S /var/run/docker.sock ]; then
+            setfacl -m u:das-test:rw /var/run/docker.sock
+          fi
+          chown -R das-test:das-test "$HOME" "$GITHUB_WORKSPACE"
+
       - name: Running integration tests
-        run: make tests-local
         working-directory: das-cli
+        run: |
+          cleanup() {
+            if [ -S /var/run/docker.sock ]; then
+              setfacl -x u:das-test /var/run/docker.sock || true
+            fi
+          }
+          trap cleanup EXIT
+          runuser -u das-test -- env HOME="$HOME" PATH="$PATH" make tests-local
 
   # agents-integration-tests:
   #   runs-on: self-hosted
