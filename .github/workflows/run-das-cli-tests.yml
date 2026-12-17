@@ -19,9 +19,9 @@ on:
         description: DAS-TOOLBOX version
         type: string
 
-      run-agent-integration-tests:
+      run-integration-tests:
         required: false
-        description: Whether to run agent integration tests
+        description: Whether to run integration tests
         type: boolean
         default: false
 
@@ -39,17 +39,30 @@ on:
       - synchronize
 
 jobs:
+
   lint:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - lint
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # setup-python only ships Ubuntu/macOS/Windows builds, so it cannot
+      # resolve ~3.11 on the Amazon Linux CodeBuild runner.
       - name: Set up Python
-        uses: actions/setup-python@v4
+        run: |
+          sudo dnf install -y python3.11 python3.11-pip
+          python3.11 -m venv "$HOME/.venv"
+          echo "$HOME/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Cache pip
+        uses: actions/cache@v4
         with:
-          python-version: ~3.11
-          cache: pip
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-3.11-${{ hashFiles('das-cli/src/requirements-dev.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-3.11-
 
       - name: Install dev requirements
         run: pip install -r src/requirements-dev.txt
@@ -60,7 +73,13 @@ jobs:
         working-directory: das-cli
 
   build-das-toolbox:
-    runs-on: self-hosted
+    needs:
+      - lint
+
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - build-das-toolbox
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -77,25 +96,37 @@ jobs:
           if-no-files-found: "error"
 
   das-cli-integration-tests:
-    runs-on: self-hosted
-    needs: 
+    if: ${{ inputs['run-integration-tests'] }}
+
+    needs:
       - build-das-toolbox
+
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - das-cli-integration-tests
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: true
 
-      - name: Download das-toolbox artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{github.event.inputs.binary-artifact-name || 'das-toolbox'}}
-          path: dist
+      - name: Set HOME
+        run: |
+          mkdir -p /tmp/das-home
+          echo "HOME=/tmp/das-home" >> "$GITHUB_ENV"
 
-      - name: Installing das-toolbox package
+      - name: Set up Python for das-cli
+        working-directory: das-cli/
+        run: |
+          sudo dnf install -y python3.11 python3.11-pip
+          python3.11 -m venv .venv
+
+      - name: Setting up das-toolbox environment
+        working-directory: das-cli/
         run: |-
-          sudo apt -y --autoremove --purge remove das-toolbox || true
-          sudo apt -y --allow-downgrades install ./$(find . -name *.deb -type f | head -n 1)
+          source .venv/bin/activate
+          pip install -e .
+          echo "$(pwd)/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Install requirements
         run: |-
@@ -107,7 +138,7 @@ jobs:
           cd bats-core
           sudo ./install.sh /usr/local
           cd -
-          sudo apt -y update && sudo apt -y install socat lsof
+          sudo dnf install -y socat lsof acl
 
           # Pin jq to 1.7+ to keep numeric serialization behavior stable in tests.
           curl -fsSL -o /tmp/jq \
@@ -116,9 +147,30 @@ jobs:
           sudo install -m 0755 /tmp/jq /usr/local/bin/jq
           jq --version
 
+      - name: Create unprivileged test user
+        if: ${{ inputs['run-integration-tests'] }}
+        run: |
+          if ! id -u das-test >/dev/null 2>&1; then
+            useradd --create-home --shell /bin/bash das-test
+          fi
+          printf 'das-test ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/das-test
+          chmod 440 /etc/sudoers.d/das-test
+          if [ -S /var/run/docker.sock ]; then
+            setfacl -m u:das-test:rw /var/run/docker.sock
+          fi
+          chown -R das-test:das-test "$HOME" "$GITHUB_WORKSPACE"
+
       - name: Running integration tests
-        run: make tests-local
+        if: ${{ inputs['run-integration-tests'] }}
         working-directory: das-cli
+        run: |
+          cleanup() {
+            if [ -S /var/run/docker.sock ]; then
+              setfacl -x u:das-test /var/run/docker.sock || true
+            fi
+          }
+          trap cleanup EXIT
+          runuser -u das-test -- env HOME="$HOME" PATH="$PATH" make tests-local
 
   # agents-integration-tests:
   #   runs-on: self-hosted

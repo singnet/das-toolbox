@@ -10,15 +10,24 @@ safe_stop() {
     das-cli "$1" stop >/dev/null 2>&1 || true
 }
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple" || true
+    restore_database=0
 
     query_agent_port="$(extract_port "$(get_config .agents.query.endpoint 2>/dev/null || echo localhost:40002)")"
 
     stop_listen_port "$query_agent_port" 2>/dev/null || true
 
     das-cli attention-broker start || true
-    das-cli db start || true
     das-cli query-agent stop || true
 }
 
@@ -27,6 +36,10 @@ teardown() {
     stop_listen_port "$query_agent_port" 2>/dev/null || true
 
     safe_stop attention-broker
+
+    if [ "${restore_database:-0}" -eq 1 ]; then
+        das-cli db start
+    fi
 }
 
 @test "Fails to start the Query Agent when configuration file is not set" {
@@ -54,6 +67,7 @@ teardown() {
 }
 
 @test "Start Query Agent when database is not up" {
+    restore_database=1
     das-cli db stop || true
 
     run das-cli query-agent start --port-range 12000:12100

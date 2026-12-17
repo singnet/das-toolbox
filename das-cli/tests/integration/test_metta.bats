@@ -5,11 +5,28 @@ load 'libs/bats-assert/load'
 load 'libs/utils'
 load 'libs/errors'
 
-setup() {
+setup_file() {
     use_config "simple"
     das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
+setup() {
+    use_config "simple"
+    restore_database=0
 
      chmod +r "$test_fixtures_dir/metta/animals.metta"
+}
+
+teardown() {
+    chmod +r "$test_fixtures_dir/metta/animals.metta" 2>/dev/null || true
+
+    if [ "${restore_database:-0}" -eq 1 ]; then
+        das-cli db start
+    fi
 }
 
 @test "Checking if MeTTa Check command is disabled" {
@@ -153,6 +170,7 @@ setup() {
 @test "Loading MeTTa file before db has being started" {
     local metta_file_path="$test_fixtures_dir/metta/animals.metta"
 
+    restore_database=1
     das-cli db stop
 
     run das-cli metta load "$metta_file_path"
@@ -165,12 +183,12 @@ setup() {
 @test "Loading a MeTTa file without read permission" {
     local metta_file_path="$test_fixtures_dir/metta/animals.metta"
 
-    chmod -r "$metta_file_path"
+    chmod a-r "$metta_file_path"
 
     run das-cli metta load "$metta_file_path"
 
     assert_failure 1
     assert_line --partial "does not have correct permissions."
 
-    chmod +r "$metta_file_path"
+    chmod a+r "$metta_file_path"
 }

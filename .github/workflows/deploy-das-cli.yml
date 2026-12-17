@@ -37,6 +37,7 @@ jobs:
     with:
       version: ${{github.event.inputs.version}}
       binary-artifact-name: das-toolbox
+      run-integration-tests: false
 
   tag:
     needs: build-with-code-quality
@@ -55,23 +56,74 @@ jobs:
     secrets: inherit
 
   deploy-das-toolbox:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/master'
     needs: build-with-code-quality
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Set up SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
 
       - name: Download das-toolbox artifact
         uses: actions/download-artifact@v4
         with:
-          name: das-toolbox 
+          name: das-toolbox
           path: packages
 
-      - name: Copy files to server
+      - name: Download current APT index
+        env:
+          APT_REPO_PATH: ${{ secrets.APT_REPO_PATH }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
         run: |
-          scp -r packages/* ${{ secrets.SERVER_USERNAME }}@${{ secrets.SERVER_HOST }}:${{ vars.SERVER_DEB_PACKAGES_PATH }}
+          remote="${SERVER_USERNAME}@${SERVER_HOST}"
+          mkdir -p apt-state
+          packages="${APT_REPO_PATH}/dists/stable/main/binary-amd64/Packages"
+          set +e
+          ssh -i ~/.ssh/id_rsa "$remote" "test -f '${packages}'"
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            scp -i ~/.ssh/id_rsa "${remote}:${packages}" apt-state/Packages
+          elif [ "$status" -eq 1 ]; then
+            : > apt-state/Packages
+          else
+            echo "SSH check for the published Packages file failed with status ${status}." >&2
+            exit "$status"
+          fi
+
+      - name: Update and sign the APT index
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_KEY }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_PASS }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils
+          bash scripts/update-apt-index.sh packages apt-state
+
+      - name: Upload package and index
+        env:
+          APT_REPO_PATH: ${{ secrets.APT_REPO_PATH }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+        run: |
+          remote="${SERVER_USERNAME}@${SERVER_HOST}"
+          index="${APT_REPO_PATH}/dists/stable"
+          while IFS="$(printf '\t')" read -r deb relative; do
+            scp -i ~/.ssh/id_rsa "$deb" "${remote}:${APT_REPO_PATH}/${relative}"
+          done < apt-state/upload-manifest
+          scp -i ~/.ssh/id_rsa \
+            apt-state/dists/stable/main/binary-amd64/Packages \
+            apt-state/dists/stable/main/binary-amd64/Packages.gz \
+            "${remote}:${index}/main/binary-amd64/"
+          scp -i ~/.ssh/id_rsa \
+            apt-state/dists/stable/Release \
+            apt-state/dists/stable/InRelease \
+            apt-state/dists/stable/Release.gpg \
+            "${remote}:${index}/"

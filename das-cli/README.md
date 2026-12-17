@@ -62,7 +62,14 @@
 1. Set up the repository:
 
 ```bash
-sudo bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash"
+  wget -qO /tmp/das-toolbox.gpg \
+    https://raw.githubusercontent.com/singnet/das-toolbox/master/apt/das-toolbox.gpg
+  gpg --show-keys /tmp/das-toolbox.gpg
+  sudo install -m 0644 /tmp/das-toolbox.gpg /usr/share/keyrings/das-toolbox.gpg
+  echo "deb [signed-by=/usr/share/keyrings/das-toolbox.gpg] http://64.177.43.192/apt-repo stable main" \
+    | sudo tee /etc/apt/sources.list.d/das-toolbox.list
+  sudo apt update
+  sudo apt install das-toolbox
 ```
 
 2. Install the package:

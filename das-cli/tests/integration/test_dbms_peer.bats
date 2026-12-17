@@ -11,10 +11,17 @@ safe_stop_adapter() {
     sleep 0.2
 }
 
+setup_file() {
+    use_config "simple"
+    das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
 setup() {
     use_config "simple"
-
-    das-cli db start
 
     safe_stop_adapter
 }

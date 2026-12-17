@@ -13,9 +13,17 @@ safe_reset_command_router() {
 }
 
 
-setup() {
+setup_file() {
     use_config "simple"
     das-cli db start
+}
+
+teardown_file() {
+    das-cli db stop || true
+}
+
+setup() {
+    use_config "simple"
 
     safe_reset_command_router
 }

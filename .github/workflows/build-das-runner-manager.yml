@@ -8,7 +8,9 @@ on:
 
 jobs:
   build-binary:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - build-binary
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,7 +27,9 @@ jobs:
           if-no-files-found: "error"
 
   build-github-runner:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - github-runner
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +49,9 @@ jobs:
           tags: levisingnet/github-runner:ubuntu-22.04
 
   build-das-runner-manager-agent:
-    runs-on: self-hosted
+    runs-on:
+      - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
+      - runner-manager-agent
     steps:
       - name: Checkout
         uses: actions/checkout@v4
