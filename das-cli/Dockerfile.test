@@ -5,7 +5,12 @@ RUN apt -y update && apt -y install \
     && curl -fSs https://get.docker.com | bash \
     && pip3 install --upgrade pip setuptools wheel \
     && ln -s $(which python3) /usr/local/bin/python \
-    && bash -c "wget -O - http://45.77.4.33/apt-repo/setup.sh | bash" \
+    && wget -qO /tmp/das-toolbox.gpg \
+        https://raw.githubusercontent.com/singnet/das-toolbox/master/apt/das-toolbox.gpg \
+    && install -m 0644 /tmp/das-toolbox.gpg /usr/share/keyrings/das-toolbox.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/das-toolbox.gpg] http://64.177.43.192/apt-repo stable main" \
+        > /etc/apt/sources.list.d/das-toolbox.list \
+    && apt -y update \
     && apt clean
 
 RUN cd /tmp && \
