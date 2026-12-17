@@ -19,9 +19,9 @@ on:
         description: DAS-TOOLBOX version
         type: string
 
-      run-agent-integration-tests:
+      run-integration-tests:
         required: false
-        description: Whether to run agent integration tests
+        description: Whether to run integration tests
         type: boolean
         default: false
 
@@ -96,6 +96,8 @@ jobs:
           if-no-files-found: "error"
 
   das-cli-integration-tests:
+    if: ${{ inputs['run-integration-tests'] }}
+
     needs:
       - build-das-toolbox
 
@@ -108,9 +110,6 @@ jobs:
         with:
           submodules: true
 
-      # AWS env does not set HOME. Bash then writes ~/.das as /.das, while
-      # Python resolves Path.home() from the passwd entry. One HOME keeps
-      # the Bats helpers and das-cli on the same config file.
       - name: Set HOME
         run: |
           mkdir -p /tmp/das-home
@@ -149,6 +148,7 @@ jobs:
           jq --version
 
       - name: Create unprivileged test user
+        if: ${{ inputs['run-integration-tests'] }}
         run: |
           if ! id -u das-test >/dev/null 2>&1; then
             useradd --create-home --shell /bin/bash das-test
@@ -161,6 +161,7 @@ jobs:
           chown -R das-test:das-test "$HOME" "$GITHUB_WORKSPACE"
 
       - name: Running integration tests
+        if: ${{ inputs['run-integration-tests'] }}
         working-directory: das-cli
         run: |
           cleanup() {

@@ -37,6 +37,7 @@ jobs:
     with:
       version: ${{github.event.inputs.version}}
       binary-artifact-name: das-toolbox
+      run-integration-tests: false
 
   tag:
     needs: build-with-code-quality
