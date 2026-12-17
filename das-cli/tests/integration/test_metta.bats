@@ -16,12 +16,17 @@ teardown_file() {
 
 setup() {
     use_config "simple"
+    restore_database=0
 
      chmod +r "$test_fixtures_dir/metta/animals.metta"
 }
 
 teardown() {
     chmod +r "$test_fixtures_dir/metta/animals.metta" 2>/dev/null || true
+
+    if [ "${restore_database:-0}" -eq 1 ]; then
+        das-cli db start
+    fi
 }
 
 @test "Checking if MeTTa Check command is disabled" {
@@ -165,6 +170,7 @@ teardown() {
 @test "Loading MeTTa file before db has being started" {
     local metta_file_path="$test_fixtures_dir/metta/animals.metta"
 
+    restore_database=1
     das-cli db stop
 
     run das-cli metta load "$metta_file_path"
@@ -172,8 +178,6 @@ teardown() {
     assert_failure 1
     assert_line --partial "is not running on port"
     assert_line --partial "Please use 'db start'"
-
-    das-cli db start
 }
 
 @test "Loading a MeTTa file without read permission" {
