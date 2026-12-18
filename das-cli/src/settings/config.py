@@ -4,7 +4,7 @@ from pathlib import Path
 
 from common.config.loader import EnvFileLoader
 
-VERSION = '1.5.0'
+VERSION = '1.5.1'
 RELEASE_NOTES_URL = "https://raw.githubusercontent.com/singnet/das/master/docs/release-notes.md"
 
 SERVICES_NETWORK_NAME = "host"
@@ -64,10 +64,10 @@ OPENBAO_IMAGE_NAME = "openbao/openbao"
 OPENBAO_IMAGE_VERSION = "2.6.1"
 
 DAS_MORK_SERVER_IMAGE_NAME = "trueagi/das"
-DAS_MORK_SERVER_IMAGE_VERSION = "mork-server-1.1.0"
+DAS_MORK_SERVER_IMAGE_VERSION = "mork-server-1.5.0"
 
 DAS_MORK_LOADER_IMAGE_NAME = "trueagi/das"
-DAS_MORK_LOADER_IMAGE_VERSION = "mork-loader-1.1.0"
+DAS_MORK_LOADER_IMAGE_VERSION = "mork-loader-1.5.0"
 
-DAS_IMAGE_VERSION = "1.5.0-rc"
+DAS_IMAGE_VERSION = "1.5.1-rc"
 DAS_IMAGE_NAME = "trueagi/das"

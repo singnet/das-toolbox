@@ -1,8 +1,7 @@
-Highlights
-* DAS-Dashboard complete and extensive Documentation (#326)
-
 Bug Fixes
-* Fixed GUI's db loader logic and validation (#329)
+* [FIX] Quick-fix: 'DAS_IMAGE_VERSION'
 
 Minor Changes
-* No minor changes made.
+* [DAS-Toolbox] Migrate CI/CD to AWS premises. (#334)
+* [DAS#1308] Fix Daily Check Pipeline Delays (#332)
+* [DAS-Toolbox#1334] Remove DAS MeTTa Parser references from the code. (#331)
