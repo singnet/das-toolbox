@@ -46,7 +46,10 @@ mypy:
 	@echo "Running type checks with mypy..."
 	@mypy --config-file src/mypy.ini $(LINT_TARGETS)
 
-lint: isort black flake8 mypy
+ci-info:
+	@bash scripts/ci_info.sh
+
+lint: ci-info isort black flake8 mypy
 	@echo "All linters passed successfully."
 
 
