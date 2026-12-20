@@ -32,6 +32,7 @@ tests-all: docker-build-test
 
 isort:
 	@echo "Sorting imports with isort..."
+	@bash ./scripts/ci_env.sh || true
 	@isort --settings-path ./src/.isort.cfg $(LINT_TARGETS)
 
 black:
