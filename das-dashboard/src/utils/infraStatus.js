@@ -8,6 +8,7 @@ export const DEFAULT_INFRA_STATUS = {
 const ARCHITECTURE_COMMAND_LABELS = new Set([
   "attention-broker",
   "query-engine",
+  "query-agent",
   "command-router",
   "context-broker",
   "link-creation-agent",
@@ -22,7 +23,14 @@ const ATOMDB_NAME_MARKERS = [
   "das-database-adapter",
 ];
 
-const ATOMDB_COMMAND_LABELS = new Set(["db", "database-adapter", "database"]);
+const ATOMDB_COMMAND_LABELS = new Set([
+  "db",
+  "database-adapter",
+  "database",
+  "mongodb",
+  "redis",
+  "morkdb",
+]);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,6 +63,7 @@ function isArchitectureEntry(entry) {
 
   return [
     "query-engine",
+    "query-agent",
     "attention-broker",
     "context-broker",
     "command-router",

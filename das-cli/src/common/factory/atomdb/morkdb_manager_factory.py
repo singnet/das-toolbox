@@ -36,7 +36,7 @@ class MorkDbContainerManagerFactory:
             container_name,
             options={
                 "service_name": "MorkDB",
-                "service_command_label": "db",
+                "service_command_label": "morkdb",
                 "morkdb_endpoint": morkdb_endpoint,
                 "morkdb_port": morkdb_port,
                 "morkdb_hostname": "0.0.0.0" if morkdb_hostname == "localhost" else morkdb_hostname,

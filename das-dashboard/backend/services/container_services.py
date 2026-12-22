@@ -34,7 +34,7 @@ class ContainerServices:
         host: str | None = None,
     ):
         service_command = command or container_name
-        if service_command == "db":
+        if service_command in {"db", "database", "mongodb", "redis", "morkdb"}:
             config = self.web_config.load_raw_configuration()
             if config.get("atomdb", {}).get("type") == "remotedb":
                 return self._manage_remote_atomdb(action, config, host)

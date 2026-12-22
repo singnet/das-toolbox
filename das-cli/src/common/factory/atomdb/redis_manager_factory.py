@@ -36,7 +36,7 @@ class RedisContainerManagerFactory:
             container_name,
             options={
                 "service_name": "Redis",
-                "service_command_label": "db",
+                "service_command_label": "redis",
                 "redis_endpoint": redis_endpoint,
                 "redis_port": redis_port,
                 "redis_nodes": redis_nodes,

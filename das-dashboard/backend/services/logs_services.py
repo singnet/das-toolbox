@@ -135,7 +135,21 @@ class LogsServices:
 
     @staticmethod
     def _parse_log_line(cleaned: str) -> dict:
-        return json.loads(cleaned)
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError:
+            return {
+                "status": "info",
+                "message": cleaned,
+            }
+
+        if isinstance(parsed, dict):
+            return parsed
+
+        return {
+            "status": "info",
+            "message": cleaned,
+        }
 
     @staticmethod
     async def _stop_log_process(process) -> None:
