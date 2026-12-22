@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Table, TableHead, TableRow, TableBody } from "@mui/material";
 import { useDashboardContext } from "../../../global_providers/DashboardContextProvider";
 import { useServerTabMetricsContext } from "../../../global_providers/ServerTabMetricsProvider";
@@ -8,13 +9,15 @@ import { EmptyContent } from "./EmptyContent";
 import { TableContainer, HeaderCell } from "./servicestable.styled";
 import { ServerInfoHeader } from "./ServerInfoHeader";
 import { useToast } from "../../../global_providers/ToastProvider";
-import { serviceRowKey } from "../../../../utils/serviceRows";
+import { serviceDisplayName, serviceRowKey } from "../../../../utils/serviceRows";
+import ServiceLogsModal from "../../service-logs/ServiceLogsModal";
 
 export function AgentTable({ machine }) {
   const { showToast } = useToast();
 
   const { currentMachine, currentService, setCurrentService } = useDashboardContext();
   const { hostServices } = useServerTabMetricsContext();
+  const [logsTarget, setLogsTarget] = useState(null);
 
   const getStatusColor = (status) => {
     if (status === "running") return "success";
@@ -25,6 +28,17 @@ export function AgentTable({ machine }) {
 
   function handleSelect(serviceKey) {
     setCurrentService((current) => (current === serviceKey ? null : serviceKey));
+  }
+
+  function handleViewActivity(agent) {
+    setLogsTarget({
+      serviceName: agent.service_command_label,
+      serviceLabel: serviceDisplayName(agent)
+    });
+  }
+
+  function handleCloseLogs() {
+    setLogsTarget(null);
   }
 
   async function handleAction(actionType, serviceKey) {
@@ -91,6 +105,7 @@ export function AgentTable({ machine }) {
                   selected={currentService === serviceRowKey(service)}
                   handleSelect={handleSelect}
                   onAction={handleAction}
+                  onViewActivity={handleViewActivity}
                   getStatusColor={getStatusColor}
                   getHealthStatusColor={getHealthStatusColor}
                 />
@@ -99,6 +114,14 @@ export function AgentTable({ machine }) {
           </TableBody>
         </Table>
       </TableContainer>
+
+      <ServiceLogsModal
+        open={Boolean(logsTarget)}
+        onClose={handleCloseLogs}
+        targetIp={currentMachine?.serverIp || "localhost"}
+        serviceName={logsTarget?.serviceName}
+        serviceLabel={logsTarget?.serviceLabel}
+      />
     </>
   );
 }

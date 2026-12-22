@@ -51,65 +51,10 @@ export const LogsViewerMeta = styled(Typography)({
   whiteSpace: "nowrap"
 });
 
-export const LogsViewerHeaderActions = styled(Box)({
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  flexShrink: 0
-});
-
-export const LogsStatusChip = styled(Box, {
-  shouldForwardProp: (prop) => prop !== "tone"
-})(({ tone }) => {
-  const tones = {
-    idle: { color: palette.textMuted, background: palette.surface, border: palette.border },
-    connecting: { color: palette.accent, background: palette.accentLight, border: palette.accentMuted },
-    live: { color: "#15803d", background: "rgba(51, 230, 34, 0.12)", border: "rgba(51, 230, 34, 0.35)" },
-    closed: { color: palette.textSecondary, background: palette.surface, border: palette.border },
-    error: { color: palette.danger, background: "rgba(220, 38, 38, 0.08)", border: "rgba(220, 38, 38, 0.25)" }
-  };
-  const current = tones[tone] || tones.idle;
-
-  return {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    padding: "3px 8px",
-    borderRadius: 999,
-    border: `1px solid ${current.border}`,
-    backgroundColor: current.background,
-    color: current.color,
-    fontSize: 11,
-    fontWeight: 600,
-    letterSpacing: "0.04em",
-    textTransform: "uppercase"
-  };
-});
-
-export const LogsStatusDot = styled("span", {
-  shouldForwardProp: (prop) => prop !== "tone"
-})(({ tone }) => {
-  const colors = {
-    idle: palette.textMuted,
-    connecting: palette.accent,
-    live: palette.success,
-    closed: palette.textMuted,
-    error: palette.danger
-  };
-
-  return {
-    width: 7,
-    height: 7,
-    borderRadius: "50%",
-    backgroundColor: colors[tone] || colors.idle,
-    boxShadow: tone === "live" ? `0 0 0 3px rgba(51, 230, 34, 0.18)` : "none"
-  };
-});
-
-export const LogsCountLabel = styled(Typography)({
+export const LogsViewerHint = styled(Typography)({
   fontSize: 12,
   color: palette.textMuted,
-  fontVariantNumeric: "tabular-nums"
+  textAlign: "right"
 });
 
 export const LogsPane = styled(Box)({

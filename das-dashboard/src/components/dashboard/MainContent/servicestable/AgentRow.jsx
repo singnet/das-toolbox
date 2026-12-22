@@ -2,6 +2,7 @@ import { Chip, Tooltip } from "@mui/material";
 import StopCircleIcon from "@mui/icons-material/StopCircle";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import ArticleOutlinedIcon from "@mui/icons-material/ArticleOutlined";
 import { StyledRow, BodyCell, ActionsBox, ActionButton } from "./servicestable.styled";
 import { palette } from "../../../../pages/setup_das/SetupDasStyled";
 import { formatCpuCell, formatMemoryCell, serviceDisplayName, serviceRowKey } from "../../../../utils/serviceRows";
@@ -13,6 +14,7 @@ export function AgentRow({
   getStatusColor,
   getHealthStatusColor,
   onAction,
+  onViewActivity,
 }) {
   const isRunning = agent.is_running;
   const rowKey = serviceRowKey(agent);
@@ -34,6 +36,15 @@ export function AgentRow({
     }
 
     onAction(actionType, command);
+  };
+
+  const openActivity = (event) => {
+    event.stopPropagation();
+    if (!onViewActivity || !command) {
+      return;
+    }
+
+    onViewActivity(agent);
   };
 
   const statusLabel = agent.status === "offline" ? "Offline" : agent.status;
@@ -80,6 +91,27 @@ export function AgentRow({
 
       <BodyCell align="right">
         <ActionsBox>
+          <Tooltip title="View service activity">
+            <span>
+              <ActionButton
+                onClick={openActivity}
+                disabled={!command}
+                aria-label="View service activity"
+                sx={{
+                  color: !command ? palette.textMuted : palette.accent,
+                  backgroundColor: palette.surface,
+                  borderColor: !command ? palette.borderSubtle : palette.accentMuted,
+                  "&:hover": {
+                    backgroundColor: !command ? palette.surface : palette.accentLight,
+                    borderColor: !command ? palette.borderSubtle : palette.accent,
+                  },
+                }}
+              >
+                <ArticleOutlinedIcon />
+              </ActionButton>
+            </span>
+          </Tooltip>
+
           <Tooltip title="Start">
             <ActionButton
               onClick={(e) => executeAction(e, "START")}

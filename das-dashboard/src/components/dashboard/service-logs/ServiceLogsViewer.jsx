@@ -12,14 +12,11 @@ import {
   LogMessage,
   LogSource,
   LogsBanner,
-  LogsCountLabel,
   LogsEmptyState,
   LogsErrorBar,
   LogsPane,
-  LogsStatusChip,
-  LogsStatusDot,
   LogsViewerHeader,
-  LogsViewerHeaderActions,
+  LogsViewerHint,
   LogsViewerMeta,
   LogsViewerRoot,
   LogsViewerTitle,
@@ -27,24 +24,12 @@ import {
   LogTimestamp
 } from "./servicelogsviewer.styled";
 
-const STATUS_LABELS = {
-  idle: "Idle",
-  connecting: "Connecting",
-  live: "Live",
-  closed: "Closed",
-  error: "Error"
-};
-
-function statusLabel(status) {
-  return STATUS_LABELS[status] || STATUS_LABELS.idle;
-}
-
 export function ServiceLogsViewer({
   targetIp,
   serviceName,
   title = "Service logs"
 }) {
-  const { logs, connectionStatus, streamError, maxItems } = useServiceLogs(
+  const { logs, streamError, maxItems } = useServiceLogs(
     targetIp,
     serviceName
   );
@@ -71,7 +56,6 @@ export function ServiceLogsViewer({
 
   const hostLabel = (targetIp || "").trim();
   const serviceLabel = (serviceName || "").trim();
-  const metaLabel = [serviceLabel, hostLabel].filter(Boolean).join(" · ") || "Waiting for a service target";
   const hasTarget = Boolean(hostLabel && serviceLabel);
 
   return (
@@ -79,18 +63,11 @@ export function ServiceLogsViewer({
       <LogsViewerHeader>
         <LogsViewerTitleBlock>
           <LogsViewerTitle>{title}</LogsViewerTitle>
-          <LogsViewerMeta>{metaLabel}</LogsViewerMeta>
+          <LogsViewerMeta>{hostLabel || "Waiting for a service target"}</LogsViewerMeta>
         </LogsViewerTitleBlock>
-
-        <LogsViewerHeaderActions>
-          <LogsCountLabel>
-            {logs.length} / {maxItems}
-          </LogsCountLabel>
-          <LogsStatusChip tone={connectionStatus}>
-            <LogsStatusDot tone={connectionStatus} />
-            {statusLabel(connectionStatus)}
-          </LogsStatusChip>
-        </LogsViewerHeaderActions>
+        <LogsViewerHint>
+          Showing last {maxItems} lines of container logs
+        </LogsViewerHint>
       </LogsViewerHeader>
 
       <LogsPane
@@ -105,11 +82,7 @@ export function ServiceLogsViewer({
         {!hasTarget ? (
           <LogsEmptyState>Provide targetIp and serviceName to stream logs.</LogsEmptyState>
         ) : logs.length === 0 ? (
-          <LogsEmptyState>
-            {connectionStatus === "connecting"
-              ? "Waiting for log stream..."
-              : "Waiting for container logs..."}
-          </LogsEmptyState>
+          <LogsEmptyState>Waiting for container logs...</LogsEmptyState>
         ) : (
           logs.map((entry) => {
             const level = extractLogLevel(entry.message, entry.status);
