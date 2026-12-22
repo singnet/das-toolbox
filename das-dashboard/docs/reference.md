@@ -337,7 +337,7 @@ From top to bottom: the chart toolbar, the CPU and memory charts, the machine su
 | Memory (GB) | Memory of its container. |
 | Status | Running, Offline, or another container state, shown in red. |
 | Health | Healthy or Unhealthy, from the container health check. **Running** when the container has no check. |
-| Actions | Start, enabled while stopped. Stop and Restart, enabled while running. Each runs on the machine set for that service in the configuration. |
+| Actions | View service activity, Start, Stop, and Restart. The document icon opens a modal with the live logs of that service. Start is enabled while stopped. Stop and Restart are enabled while running. Start, Stop, and Restart run on the machine set for that service in the configuration. |
 
 Clicking a row selects it and filters the charts. Clicking it again clears the selection.
 

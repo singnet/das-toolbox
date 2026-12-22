@@ -242,7 +242,7 @@ If a file with that name was already sent, the page asks what to do:
 
 In the table under the charts, click the service. The CPU and memory charts now show only that service. Click it again to go back to all of them.
 
-To start, stop, or restart that one service, use the buttons at the end of its row.
+To start, stop, or restart that one service, use the buttons at the end of its row. The document icon opens **Service activity**, a live log of that service. Hover it to see **View service activity**.
 
 ### Keeping a metrics history
 
