@@ -137,6 +137,27 @@ def test_stream_stops_when_errors_field_is_present(monkeypatch):
     assert process.terminated is True
 
 
+def test_stream_keeps_plain_text_log_lines(monkeypatch):
+    process = _Process([
+        b"about to fork child process, waiting until server is ready for connections.\n",
+        b'{"status":"info","message":"ready"}\n',
+    ])
+
+    async def start(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr("services.logs_services.asyncio.create_subprocess_exec", start)
+    events = _collect(_service(), "localhost", "mongodb")
+
+    assert events == [
+        {
+            "status": "info",
+            "message": "about to fork child process, waiting until server is ready for connections.",
+        },
+        {"status": "info", "message": "ready"},
+    ]
+
+
 def test_stream_yields_last_error_when_cli_is_missing(monkeypatch):
     async def start(*args, **kwargs):
         raise FileNotFoundError("das-cli")
