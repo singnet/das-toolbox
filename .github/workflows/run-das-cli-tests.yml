@@ -23,7 +23,7 @@ on:
         required: false
         description: Whether to run integration tests
         type: boolean
-        default: false
+        default: true
 
       binary-artifact-name:
         required: false
@@ -40,7 +40,16 @@ on:
 
 jobs:
 
+  approve-pr-run:
+    environment: approve-workflow-execution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Approve PR execution
+        run: |
+          echo "Approved!"
+
   lint:
+    needs: approve-pr-run
     runs-on:
       - codebuild-singnet-das-toolbox-amd64-${{ github.run_id }}-${{ github.run_attempt }}
       - lint
@@ -96,7 +105,7 @@ jobs:
           if-no-files-found: "error"
 
   das-cli-integration-tests:
-    if: ${{ inputs['run-integration-tests'] }}
+    if: ${{ inputs['run-integration-tests'] || github.event_name == 'pull_request' }}
 
     needs:
       - build-das-toolbox
