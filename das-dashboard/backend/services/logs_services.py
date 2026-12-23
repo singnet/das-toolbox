@@ -38,7 +38,7 @@ class LogsServices:
             await self._yield_socket_error(websocket, exc)
 
     def build_logs_follow_command(self, target_ip: str, service_name: str) -> list[str]:
-        command = ["das-cli", "logs", service_name, "--follow", "-o", "json"]
+        command = ["das-cli", "logs", service_name, "--follow", "--tail", "500", "-o", "json"]
         if target_ip in LOCAL_HOSTS:
             return command
 

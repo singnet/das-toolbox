@@ -1,4 +1,4 @@
-export const MAX_LOG_ITEMS = 50;
+export const MAX_LOG_ITEMS = 500;
 
 const LOG_LEVEL_PATTERN = /\|\s*(DEBUG|INFO|WARN(?:ING)?|ERROR|CRITICAL|FATAL)\s*\|/i;
 

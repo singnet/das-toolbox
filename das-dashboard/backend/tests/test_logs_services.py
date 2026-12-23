@@ -68,7 +68,7 @@ def _collect(service: LogsServices, target_ip: str, service_name: str) -> list[d
 def test_local_logs_command_follows_without_remote():
     command = _service().build_logs_follow_command("localhost", "redis")
 
-    assert command == ["das-cli", "logs", "redis", "--follow", "-o", "json"]
+    assert command == ["das-cli", "logs", "redis", "--follow", "--tail", "500", "-o", "json"]
     assert "--remote" not in command
 
 
@@ -89,6 +89,8 @@ def test_remote_logs_command_uses_remote_host(monkeypatch):
         "logs",
         "query-agent",
         "--follow",
+        "--tail",
+        "500",
         "-o",
         "json",
         "--remote",
