@@ -1,7 +1,7 @@
 import asyncio
 import json
 import os
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -11,6 +11,8 @@ from shared.utils.das_cli_response import clean_cli_output
 
 
 class LogsServices:
+
+    _STDOUT_READ_SIZE = 65_536
 
     def __init__(self, web_config: WebConfiguration):
         self.web_config = web_config
@@ -23,15 +25,44 @@ class LogsServices:
     ) -> None:
         try:
             async with aclosing(self._iter_log_events(target_ip, service_name)) as stream:
-                async for event in stream:
+                async def forward_events() -> None:
+                    async for event in stream:
+                        try:
+                            await websocket.send_json(event)
+                        except (WebSocketDisconnect, RuntimeError):
+                            return
+
+                        if self._event_is_terminal(event):
+                            await self._close_log_socket(websocket)
+                            return
+
+                async def watch_disconnect() -> None:
                     try:
-                        await websocket.send_json(event)
-                    except (WebSocketDisconnect, RuntimeError):
+                        while True:
+                            message = await websocket.receive()
+                            if message.get("type") == "websocket.disconnect":
+                                return
+                    except WebSocketDisconnect:
                         return
 
-                    if self._event_is_terminal(event):
-                        await self._close_log_socket(websocket)
-                        return
+                forward_task = asyncio.create_task(forward_events())
+                disconnect_task = asyncio.create_task(watch_disconnect())
+                done, pending = await asyncio.wait(
+                    {forward_task, disconnect_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+
+                for task in pending:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+
+                for task in done:
+                    if task.cancelled():
+                        continue
+                    error = task.exception()
+                    if error:
+                        raise error
         except WebSocketDisconnect:
             return
         except Exception as exc:
@@ -81,7 +112,7 @@ class LogsServices:
             return
 
         try:
-            async for line_bytes in process.stdout:
+            async for line_bytes in self._iter_stdout_records(process.stdout):
                 cleaned = clean_cli_output(line_bytes.decode(errors="replace"))
                 if not cleaned:
                     continue
@@ -98,6 +129,28 @@ class LogsServices:
             yield self._log_stream_error(str(exc) or exc.__class__.__name__)
         finally:
             await self._stop_log_process(process)
+
+    async def _iter_stdout_records(self, stdout):
+        buffer = bytearray()
+
+        while True:
+            chunk = await stdout.read(self._STDOUT_READ_SIZE)
+            if not chunk:
+                if buffer:
+                    yield bytes(buffer)
+                return
+
+            start = 0
+            while start < len(chunk):
+                newline_at = chunk.find(b"\n", start)
+                if newline_at == -1:
+                    buffer.extend(chunk[start:])
+                    break
+
+                buffer.extend(chunk[start:newline_at])
+                yield bytes(buffer)
+                buffer.clear()
+                start = newline_at + 1
 
     async def _yield_socket_error(self, websocket: WebSocket, exc: Exception) -> None:
         message = str(exc) or exc.__class__.__name__

@@ -26,7 +26,7 @@ const AGENTS_TOOLTIP = "DAS Agents and services";
 
 const ORCHESTRATION_SERVICES = [
   { id: "attention-broker", label: "Attention Broker", group: "core" },
-  { id: "query-engine", label: "Query Agent", group: "core" },
+  { id: "query-agent", label: "Query Agent", group: "core" },
   { id: "atomdb-broker", label: "AtomDB Broker", group: "agent" },
   { id: "command-router", label: "Command Router", group: "agent" },
   { id: "context-broker", label: "Context Broker", group: "agent" },
@@ -59,7 +59,7 @@ export function ArchitectureActionControl({
     if (!hasInitializedSelection.current) {
       hasInitializedSelection.current = true;
       setSelectedServices(atomdbType === "remotedb"
-        ? availableIds.filter((id) => ["attention-broker", "query-engine", "command-router"].includes(id))
+        ? availableIds.filter((id) => ["attention-broker", "query-agent", "command-router"].includes(id))
         : availableIds);
       return;
     }

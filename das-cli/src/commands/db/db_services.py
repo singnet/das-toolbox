@@ -1,3 +1,5 @@
+import click
+
 from common import Command, StdoutSeverity
 from common.container_manager.atomdb.mongodb_container_manager import MongodbContainerManager
 from common.container_manager.atomdb.morkdb_container_manager import MorkdbContainerManager
@@ -13,12 +15,29 @@ from common.service_response import ServiceResponse, StdoutStatus
 
 CLI_SERVICE_NAME = "database"
 LOCAL_NODE_HOSTS = {"", "localhost", "127.0.0.1", "0.0.0.0"}
+SCOPED_DB_SERVICES = {"redis", "mongodb", "morkdb"}
 
 
-def run_configured_backends(command, action: str, *, prune: bool = False) -> None:
+def invoked_db_service() -> str | None:
+    ctx = click.get_current_context(silent=True)
+    while ctx is not None:
+        if ctx.info_name in SCOPED_DB_SERVICES:
+            return ctx.info_name
+        ctx = ctx.parent
+    return None
+
+
+def run_configured_backends(
+    command,
+    action: str,
+    *,
+    prune: bool = False,
+    service: str | None = None,
+) -> None:
     """Start or stop the databases selected by atomdb.type."""
     settings = command._settings
     atomdb_type = settings.get("atomdb.type")
+    service = service if service is not None else invoked_db_service()
 
     if atomdb_type == "adapterdb":
         atomdb_type = settings.get("atomdb.adapterdb.atomdb_backend.type")
@@ -32,12 +51,12 @@ def run_configured_backends(command, action: str, *, prune: bool = False) -> Non
 
     if atomdb_type == "redismongodb":
         provider = command._atomdb_backend.get_active_providers()[0]
-        _redis_mongo(command, action, provider, prune=prune)
+        _redis_mongo(command, action, provider, prune=prune, service=service)
         return
 
     if atomdb_type == "morkdb":
         provider = command._atomdb_backend.get_active_providers()[0]
-        _mork_mongo(command, action, provider, prune=prune)
+        _mork_mongo(command, action, provider, prune=prune, service=service)
         return
 
     if atomdb_type == "remotedb":
@@ -54,10 +73,10 @@ def run_configured_backends(command, action: str, *, prune: bool = False) -> Non
             verb = "Stopping" if action == "stop" else "Starting"
             command.log(f"{verb} RemoteDB local persistence {persistence['codename']}...")
             if persistence["type"] == "redismongodb":
-                _redis_mongo(command, action, provider, prune=prune)
+                _redis_mongo(command, action, provider, prune=prune, service=service)
                 started = True
             elif persistence["type"] == "morkdb":
-                _mork_mongo(command, action, provider, prune=prune)
+                _mork_mongo(command, action, provider, prune=prune, service=service)
                 started = True
 
         if not started:
@@ -67,22 +86,46 @@ def run_configured_backends(command, action: str, *, prune: bool = False) -> Non
             )
 
 
-def _redis_mongo(command, action: str, provider, *, prune: bool) -> None:
-    if action == "stop":
-        command._db.stop_redis(provider.redis_container_manager, prune=prune)
-        command._db.stop_mongodb(provider.mongodb_container_manager, prune=prune)
+def _redis_mongo(command, action: str, provider, *, prune: bool, service: str | None = None) -> None:
+    if service == "morkdb":
+        command.log(
+            "MorkDB is not configured for the current AtomDB type.",
+            severity=StdoutSeverity.WARNING,
+        )
         return
-    command._db.start_redis(provider.redis_container_manager)
-    command._db.start_mongodb(provider.mongodb_container_manager)
+
+    if action == "stop":
+        if service in (None, "redis"):
+            command._db.stop_redis(provider.redis_container_manager, prune=prune)
+        if service in (None, "mongodb"):
+            command._db.stop_mongodb(provider.mongodb_container_manager, prune=prune)
+        return
+
+    if service in (None, "redis"):
+        command._db.start_redis(provider.redis_container_manager)
+    if service in (None, "mongodb"):
+        command._db.start_mongodb(provider.mongodb_container_manager)
 
 
-def _mork_mongo(command, action: str, provider, *, prune: bool) -> None:
-    if action == "stop":
-        command._db.stop_mongodb(provider.mongodb_container_manager, prune=prune)
-        command._db.stop_morkdb(provider.morkdb_container_manager, prune=prune)
+def _mork_mongo(command, action: str, provider, *, prune: bool, service: str | None = None) -> None:
+    if service == "redis":
+        command.log(
+            "Redis is not configured for the current AtomDB type.",
+            severity=StdoutSeverity.WARNING,
+        )
         return
-    command._db.start_mongodb(provider.mongodb_container_manager)
-    command._db.start_morkdb(provider.morkdb_container_manager)
+
+    if action == "stop":
+        if service in (None, "mongodb"):
+            command._db.stop_mongodb(provider.mongodb_container_manager, prune=prune)
+        if service in (None, "morkdb"):
+            command._db.stop_morkdb(provider.morkdb_container_manager, prune=prune)
+        return
+
+    if service in (None, "mongodb"):
+        command._db.start_mongodb(provider.mongodb_container_manager)
+    if service in (None, "morkdb"):
+        command._db.start_morkdb(provider.morkdb_container_manager)
 
 
 class DbOperations:

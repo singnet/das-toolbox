@@ -157,7 +157,7 @@ BROKERS (brokers)
     agents.attention.endpoint
         Endpoint for the Attention Broker.
 
-    brokagentsers.context.endpoint
+    agents.context.endpoint
         Endpoint for the Context Broker.
 
     agents.context.ports_range

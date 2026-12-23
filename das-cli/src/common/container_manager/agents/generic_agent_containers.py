@@ -36,7 +36,7 @@ class CommandRouterContainerManager(ContainerManager):
 class ContainerTypes(Enum):
     MONGODB = (MongoDbContainerManager, "atomdb.mongodb")
     REDIS = (RedisContainerManager, "atomdb.redis")
-    MORK = (MorkDbContainerManager, "atomdb.morkdb")
+    MORKDB = (MorkDbContainerManager, "atomdb.morkdb")
     ATTENTION_BROKER = (AttentionBrokerContainerManager, "agents.attention")
     CONTEXT_BROKER = (ContextBrokerContainerManager, "agents.context")
     ATOMDB_BROKER = (AtomDbBrokerContainerManager, "agents.atomdb")

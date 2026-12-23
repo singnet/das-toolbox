@@ -13,6 +13,7 @@ from common.container_manager.agents.generic_agent_containers import (
     MongoDbContainerManager,
     RedisContainerManager,
     MorkDbContainerManager,
+    CommandRouterContainerManager,
 )
 
 from common.factory.container_manager_factory import ContainerManagerFactory, ContainerTypes
@@ -50,7 +51,7 @@ class LogsModule(Module):
             ),
             (
                 MorkDbContainerManager,
-                container_factory.build(type=ContainerTypes.MORK),
+                container_factory.build(type=ContainerTypes.MORKDB),
             ),
             (
                 AttentionBrokerContainerManager,
@@ -75,5 +76,9 @@ class LogsModule(Module):
             (
                 ContextBrokerContainerManager,
                 container_factory.build(type=ContainerTypes.CONTEXT_BROKER),
+            ),
+            (
+                CommandRouterContainerManager,
+                container_factory.build(type=ContainerTypes.COMMAND_ROUTER),
             ),
         ]

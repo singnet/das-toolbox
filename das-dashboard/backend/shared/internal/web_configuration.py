@@ -15,7 +15,7 @@ from shared.internal.constants import (
 # Agent section keys mapped to das-cli service command names.
 AGENT_SERVICE_COMMANDS = {
     "attention": "attention-broker",
-    "query": "query-engine",
+    "query": "query-agent",
     "link_creation": "link-creation-agent",
     "evolution": "evolution-agent",
     "context": "context-broker",
@@ -233,6 +233,8 @@ class WebConfiguration:
         mongo = section.get("mongodb") or {}
 
         cls._register_endpoint(services, db_name, mongo.get("endpoint"))
+        if db_name == "db":
+            cls._register_endpoint(services, "mongodb", mongo.get("endpoint"))
         cls._register_endpoint(services, "redis", redis.get("endpoint"))
         cls._register_cluster_nodes(
             services,
@@ -253,6 +255,8 @@ class WebConfiguration:
         mork = section.get("morkdb") or {}
 
         cls._register_endpoint(services, db_name, mongo.get("endpoint"))
+        if db_name == "db":
+            cls._register_endpoint(services, "mongodb", mongo.get("endpoint"))
         cls._register_endpoint(services, "morkdb", mork.get("endpoint"))
         cls._register_cluster_nodes(
             services,
@@ -318,7 +322,7 @@ class WebConfiguration:
             cls._map_atomdb_section(
                 services,
                 adapterdb.get("atomdb_backend") or {},
-                db_name="adapter-backend",
+                db_name="mongodb",
             )
             return
 

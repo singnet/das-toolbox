@@ -253,9 +253,9 @@ class ContainerManager(DockerManager):
         try:
             for chunk in stream:
                 if isinstance(chunk, (bytes, bytearray)):
-                    yield chunk.decode("utf-8", errors="ignore").strip("\n") ## Remove newline chars to return a clean message
+                    yield chunk.decode("utf-8", errors="ignore")
                 else:
-                    yield str(chunk) ## Remove newline chars to return a clean message
+                    yield str(chunk)
         finally:
             stream.close()
 

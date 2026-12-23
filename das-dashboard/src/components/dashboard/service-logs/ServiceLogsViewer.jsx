@@ -11,7 +11,6 @@ import {
   LogLineNumber,
   LogMessage,
   LogSource,
-  LogsBanner,
   LogsEmptyState,
   LogsErrorBar,
   LogsPane,
@@ -29,7 +28,7 @@ export function ServiceLogsViewer({
   serviceName,
   title = "Service logs"
 }) {
-  const { logs, streamError, maxItems } = useServiceLogs(
+  const { logs, streamError, maxItems, connectionStatus } = useServiceLogs(
     targetIp,
     serviceName
   );
@@ -77,12 +76,14 @@ export function ServiceLogsViewer({
         aria-live="polite"
         aria-relevant="additions"
       >
-        <LogsBanner>No previous logs</LogsBanner>
-
         {!hasTarget ? (
           <LogsEmptyState>Provide targetIp and serviceName to stream logs.</LogsEmptyState>
         ) : logs.length === 0 ? (
-          <LogsEmptyState>Waiting for container logs...</LogsEmptyState>
+          <LogsEmptyState>
+            {connectionStatus === "closed"
+              ? "Log stream closed. Close and reopen this dialog to reconnect."
+              : "Waiting for container logs..."}
+          </LogsEmptyState>
         ) : (
           logs.map((entry) => {
             const level = extractLogLevel(entry.message, entry.status);
@@ -110,6 +111,9 @@ export function ServiceLogsViewer({
       </LogsPane>
 
       {streamError ? <LogsErrorBar>{streamError}</LogsErrorBar> : null}
+      {!streamError && connectionStatus === "closed" && logs.length > 0 ? (
+        <LogsErrorBar>Log stream closed. Close and reopen this dialog to reconnect.</LogsErrorBar>
+      ) : null}
     </LogsViewerRoot>
   );
 }

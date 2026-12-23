@@ -23,6 +23,7 @@ from common.container_manager.agents.generic_agent_containers import (
     MongoDbContainerManager,
     RedisContainerManager,
     MorkDbContainerManager,
+    CommandRouterContainerManager,
 )
 from common.docker.container_manager import ContainerManager
 from settings.config import LOG_FILE_NAME
@@ -49,6 +50,19 @@ from .logs_docs import (
 )
 
 CLI_COMMAND_NAME = "logs"
+SERVICE_ALIASES = {
+    "ab": "attention-broker",
+    "qa": "query-agent",
+    "query": "query-agent",
+    "query-engine": "query-agent",
+    "lca": "link-creation-agent",
+    "ea": "evolution-agent",
+    "eb": "evolution-agent",
+    "con": "context-broker",
+    "context": "context-broker",
+    "cb": "context-broker",
+    "db": "mongodb",
+}
 
 class LogsCli(CommandGroup):
 
@@ -90,6 +104,7 @@ class LogsCli(CommandGroup):
         "mongodb": MongoDbContainerManager,
         "redis": RedisContainerManager,
         "morkdb": MorkDbContainerManager,
+        "command-router": CommandRouterContainerManager,
     }
     
     @inject
@@ -104,6 +119,7 @@ class LogsCli(CommandGroup):
         mongodb: MongoDbContainerManager,
         redis: RedisContainerManager,
         morkdb: MorkDbContainerManager,
+        command_router: CommandRouterContainerManager,
     ) -> None:
         super().__init__()
         self.override_group_command()
@@ -119,9 +135,15 @@ class LogsCli(CommandGroup):
             "mongodb": mongodb,
             "redis": redis,
             "morkdb": morkdb,
+            "command-router": command_router,
         }
 
     def run(self, service_name: str, follow: bool, tail: int):
+        service_name = SERVICE_ALIASES.get(service_name, service_name)
+        if service_name == "das":
+            self._show_das_logs(follow=follow, tail=tail)
+            return
+
         container: ContainerManager = self.available_containers.get(service_name)
 
         if container is None:
@@ -153,6 +175,54 @@ class LogsCli(CommandGroup):
             )
         finally:
             container_logs.close()
+
+    def _show_das_logs(self, follow: bool, tail: int) -> None:
+        try:
+            with open(LOG_FILE_NAME, "r") as file:
+                lines = file.readlines()
+                selected = lines[-tail:] if tail else lines
+                for line in selected:
+                    self._emit_das_log_line(line)
+                if not follow:
+                    return
+                while True:
+                    line = file.readline()
+                    if not line:
+                        sleep(0.1)
+                        continue
+                    self._emit_das_log_line(line)
+        except KeyboardInterrupt:
+            self.stdout(
+                ServiceResponse(
+                    service="das",
+                    action=CLI_COMMAND_NAME,
+                    status=StdoutStatus.INFO,
+                    message="Interrupted. Exiting...",
+                ),
+                severity=StdoutSeverity.ERROR,
+            )
+        except FileNotFoundError:
+            self.stdout(
+                ServiceResponse(
+                    service="das",
+                    action=CLI_COMMAND_NAME,
+                    status=StdoutStatus.ERROR,
+                    message="No logs to show up here",
+                    error="DAS log file was not found.",
+                ),
+                StdoutSeverity.ERROR,
+            )
+
+    def _emit_das_log_line(self, line: str) -> None:
+        self.stdout(
+            ServiceResponse(
+                service="das",
+                action=CLI_COMMAND_NAME,
+                status=StdoutStatus.INFO,
+                message=line,
+            ),
+            new_line=False,
+        )
 
     def _emit_log_chunk(self, service_name: str, container: ContainerManager, chunk: str) -> None:
         self.stdout(

@@ -17,22 +17,32 @@ class _ProfileConfig:
 
 
 class _Stdout:
-    def __init__(self, lines):
-        self._lines = iter(lines)
+    def __init__(self, lines, hang_after=False):
+        self._buffer = b"".join(lines)
+        self._offset = 0
+        self._hang_after = hang_after
+        self._hang = asyncio.Event()
 
-    def __aiter__(self):
-        return self
+    async def read(self, n=-1):
+        if self._offset >= len(self._buffer):
+            if self._hang_after:
+                await self._hang.wait()
+            return b""
 
-    async def __anext__(self):
-        try:
-            return next(self._lines)
-        except StopIteration:
-            raise StopAsyncIteration
+        if n is None or n < 0:
+            n = len(self._buffer) - self._offset
+
+        chunk = self._buffer[self._offset:self._offset + n]
+        self._offset += len(chunk)
+        return chunk
+
+    def release(self):
+        self._hang.set()
 
 
 class _Process:
-    def __init__(self, lines, returncode=0):
-        self.stdout = _Stdout(lines)
+    def __init__(self, lines, returncode=0, hang_after=False):
+        self.stdout = _Stdout(lines, hang_after=hang_after)
         self.returncode = None
         self._returncode = returncode
         self.terminated = False
@@ -40,10 +50,7 @@ class _Process:
     def terminate(self):
         self.terminated = True
         self.returncode = -15
-
-    def kill(self):
-        self.terminated = True
-        self.returncode = -9
+        self.stdout.release()
 
     async def wait(self):
         if self.returncode is None:
@@ -160,6 +167,23 @@ def test_stream_keeps_plain_text_log_lines(monkeypatch):
     ]
 
 
+def test_stream_delivers_record_larger_than_default_reader_limit(monkeypatch):
+    payload = {"status": "info", "message": "y" * 70_000}
+    later = {"status": "info", "message": "after large record"}
+    process = _Process([
+        (json.dumps(payload) + "\n").encode(),
+        (json.dumps(later) + "\n").encode(),
+    ])
+
+    async def start(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr("services.logs_services.asyncio.create_subprocess_exec", start)
+    events = _collect(_service(), "localhost", "redis")
+
+    assert events == [payload, later]
+
+
 def test_stream_yields_last_error_when_cli_is_missing(monkeypatch):
     async def start(*args, **kwargs):
         raise FileNotFoundError("das-cli")
@@ -220,3 +244,66 @@ def test_websocket_yields_last_error_when_stream_fails(monkeypatch):
         assert error["errors"] == "pipe broken"
         with pytest.raises(WebSocketDisconnect):
             websocket.receive_json()
+
+
+def test_websocket_disconnect_closes_pending_stream(monkeypatch):
+    closed = {"value": False}
+
+    async def fake_stream(target_ip, service_name):
+        try:
+            yield {"status": "info", "message": "hello"}
+            await asyncio.Event().wait()
+        finally:
+            closed["value"] = True
+
+    monkeypatch.setattr(LOGS_SERVICES, "_iter_log_events", fake_stream)
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+
+    with client.websocket_connect(
+        "/dashboard/services/logs/?target_ip=localhost&service_name=redis"
+    ) as websocket:
+        assert websocket.receive_json() == {"status": "info", "message": "hello"}
+
+    assert closed["value"] is True
+
+
+def test_disconnect_stops_process_while_stdout_read_is_pending(monkeypatch):
+    process = _Process(
+        [b'{"status":"info","message":"hello"}\n'],
+        hang_after=True,
+    )
+
+    async def start(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr("services.logs_services.asyncio.create_subprocess_exec", start)
+
+    class _FakeWebSocket:
+        def __init__(self):
+            self.sent = []
+            self.incoming = asyncio.Queue()
+
+        async def send_json(self, event):
+            self.sent.append(event)
+
+        async def receive(self):
+            return await self.incoming.get()
+
+        async def close(self, code=1000, reason=None):
+            return None
+
+    async def run():
+        websocket = _FakeWebSocket()
+        task = asyncio.create_task(
+            _service().stream_service_logs(websocket, "localhost", "redis")
+        )
+        while not websocket.sent:
+            await asyncio.sleep(0)
+        await websocket.incoming.put({"type": "websocket.disconnect"})
+        await asyncio.wait_for(task, timeout=2)
+
+    asyncio.run(run())
+
+    assert process.terminated is True

@@ -159,6 +159,11 @@ COMMANDS
     das-cli logs link-creation-agent        Logs from the Link Creation Agent service
     das-cli logs evolution-agent            Logs from the Evolution Agent service
     das-cli logs context-broker             Logs from the Context Broker service
+    das-cli logs morkdb                     Logs from the MorkDB service
+    das-cli logs command-router             Logs from the Command Router service
+
+    When atomdb.type is remotedb and more than one local persistence exists,
+    logs uses the first matching persistence from db_start_targets.
 
 EXAMPLES
 
