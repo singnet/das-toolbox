@@ -18,6 +18,11 @@ export function AgentTable({ machine }) {
   const { currentMachine, currentService, setCurrentService } = useDashboardContext();
   const { hostServices } = useServerTabMetricsContext();
   const [logsTarget, setLogsTarget] = useState(null);
+  const duplicateLogLabels = new Set(
+    hostServices
+      .map((service) => service.service_command_label)
+      .filter((label, index, labels) => label && labels.indexOf(label) !== index)
+  );
 
   const getStatusColor = (status) => {
     if (status === "running") return "success";
@@ -106,6 +111,7 @@ export function AgentTable({ machine }) {
                   handleSelect={handleSelect}
                   onAction={handleAction}
                   onViewActivity={handleViewActivity}
+                  activityDisabled={duplicateLogLabels.has(service.service_command_label)}
                   getStatusColor={getStatusColor}
                   getHealthStatusColor={getHealthStatusColor}
                 />

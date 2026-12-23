@@ -1,5 +1,3 @@
-from time import sleep
-
 from injector import inject
 
 from common import (
@@ -25,13 +23,21 @@ from common.container_manager.agents.generic_agent_containers import (
     MorkDbContainerManager,
     CommandRouterContainerManager,
 )
+from common.container_manager.vault_container_manager import VaultContainerManager
+from common.container_manager.agents.jupyter_notebook_container_manager import (
+    JupyterNotebookContainerManager,
+)
+from common.container_manager.dbms.database_adapter_container_manager import (
+    DatabaseAdapterContainerManager,
+)
+from common.container_manager.metta.database_loader_container_manager import (
+    DatabaseLoaderContainerManager,
+)
 from common.docker.container_manager import ContainerManager
-from settings.config import LOG_FILE_NAME
 
 from .logs_docs import (
     HELP_AB,
     HELP_CB,
-    HELP_DAS_LOGS,
     HELP_EA,
     HELP_LCA,
     HELP_LOGS,
@@ -40,7 +46,6 @@ from .logs_docs import (
     HELP_REDIS,
     SHORT_HELP_AB,
     SHORT_HELP_CB,
-    SHORT_HELP_DAS_LOGS,
     SHORT_HELP_EA,
     SHORT_HELP_LCA,
     SHORT_HELP_LOGS,
@@ -105,6 +110,10 @@ class LogsCli(CommandGroup):
         "redis": RedisContainerManager,
         "morkdb": MorkDbContainerManager,
         "command-router": CommandRouterContainerManager,
+        "vault": VaultContainerManager,
+        "jupyter-notebook": JupyterNotebookContainerManager,
+        "database-adapter": DatabaseAdapterContainerManager,
+        "metta": DatabaseLoaderContainerManager,
     }
     
     @inject
@@ -120,6 +129,10 @@ class LogsCli(CommandGroup):
         redis: RedisContainerManager,
         morkdb: MorkDbContainerManager,
         command_router: CommandRouterContainerManager,
+        vault: VaultContainerManager,
+        jupyter_notebook: JupyterNotebookContainerManager,
+        database_adapter: DatabaseAdapterContainerManager,
+        metta: DatabaseLoaderContainerManager,
     ) -> None:
         super().__init__()
         self.override_group_command()
@@ -136,14 +149,14 @@ class LogsCli(CommandGroup):
             "redis": redis,
             "morkdb": morkdb,
             "command-router": command_router,
+            "vault": vault,
+            "jupyter-notebook": jupyter_notebook,
+            "database-adapter": database_adapter,
+            "metta": metta,
         }
 
     def run(self, service_name: str, follow: bool, tail: int):
         service_name = SERVICE_ALIASES.get(service_name, service_name)
-        if service_name == "das":
-            self._show_das_logs(follow=follow, tail=tail)
-            return
-
         container: ContainerManager = self.available_containers.get(service_name)
 
         if container is None:
@@ -175,54 +188,6 @@ class LogsCli(CommandGroup):
             )
         finally:
             container_logs.close()
-
-    def _show_das_logs(self, follow: bool, tail: int) -> None:
-        try:
-            with open(LOG_FILE_NAME, "r") as file:
-                lines = file.readlines()
-                selected = lines[-tail:] if tail else lines
-                for line in selected:
-                    self._emit_das_log_line(line)
-                if not follow:
-                    return
-                while True:
-                    line = file.readline()
-                    if not line:
-                        sleep(0.1)
-                        continue
-                    self._emit_das_log_line(line)
-        except KeyboardInterrupt:
-            self.stdout(
-                ServiceResponse(
-                    service="das",
-                    action=CLI_COMMAND_NAME,
-                    status=StdoutStatus.INFO,
-                    message="Interrupted. Exiting...",
-                ),
-                severity=StdoutSeverity.ERROR,
-            )
-        except FileNotFoundError:
-            self.stdout(
-                ServiceResponse(
-                    service="das",
-                    action=CLI_COMMAND_NAME,
-                    status=StdoutStatus.ERROR,
-                    message="No logs to show up here",
-                    error="DAS log file was not found.",
-                ),
-                StdoutSeverity.ERROR,
-            )
-
-    def _emit_das_log_line(self, line: str) -> None:
-        self.stdout(
-            ServiceResponse(
-                service="das",
-                action=CLI_COMMAND_NAME,
-                status=StdoutStatus.INFO,
-                message=line,
-            ),
-            new_line=False,
-        )
 
     def _emit_log_chunk(self, service_name: str, container: ContainerManager, chunk: str) -> None:
         self.stdout(

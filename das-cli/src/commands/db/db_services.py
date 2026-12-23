@@ -70,6 +70,8 @@ def run_configured_backends(
             provider = providers.get(persistence["codename"])
             if provider is None:
                 continue
+            if not _persistence_supports_service(persistence["type"], service):
+                continue
             verb = "Stopping" if action == "stop" else "Starting"
             command.log(f"{verb} RemoteDB local persistence {persistence['codename']}...")
             if persistence["type"] == "redismongodb":
@@ -80,10 +82,26 @@ def run_configured_backends(
                 started = True
 
         if not started:
-            command.log(
-                "RemoteDB has no Redis or Mork local persistence to start.",
-                severity=StdoutSeverity.WARNING,
-            )
+            if service:
+                command.log(
+                    f"{service} is not configured for the current AtomDB type.",
+                    severity=StdoutSeverity.WARNING,
+                )
+            else:
+                command.log(
+                    "RemoteDB has no Redis or Mork local persistence to start.",
+                    severity=StdoutSeverity.WARNING,
+                )
+
+
+def _persistence_supports_service(persistence_type: str, service: str | None) -> bool:
+    if service in (None, "mongodb"):
+        return persistence_type in {"redismongodb", "morkdb"}
+    if service == "redis":
+        return persistence_type == "redismongodb"
+    if service == "morkdb":
+        return persistence_type == "morkdb"
+    return False
 
 
 def _redis_mongo(command, action: str, provider, *, prune: bool, service: str | None = None) -> None:

@@ -15,11 +15,13 @@ export function AgentRow({
   getHealthStatusColor,
   onAction,
   onViewActivity,
+  activityDisabled = false,
 }) {
   const isRunning = agent.is_running;
   const rowKey = serviceRowKey(agent);
   const command = agent.service_command_label;
   const canExecuteAction = Boolean(command);
+  const canViewActivity = Boolean(command) && !activityDisabled;
 
   const executeAction = (e, actionType) => {
     e.stopPropagation();
@@ -40,7 +42,7 @@ export function AgentRow({
 
   const openActivity = (event) => {
     event.stopPropagation();
-    if (!onViewActivity || !command) {
+    if (!onViewActivity || !canViewActivity) {
       return;
     }
 
@@ -91,19 +93,19 @@ export function AgentRow({
 
       <BodyCell align="right">
         <ActionsBox>
-          <Tooltip title="View service activity">
+          <Tooltip title={activityDisabled ? "Logs unavailable for duplicate service rows" : "View service activity"}>
             <span>
               <ActionButton
                 onClick={openActivity}
-                disabled={!command}
+                disabled={!canViewActivity}
                 aria-label="View service activity"
                 sx={{
-                  color: !command ? palette.textMuted : palette.accent,
+                  color: !canViewActivity ? palette.textMuted : palette.accent,
                   backgroundColor: palette.surface,
-                  borderColor: !command ? palette.borderSubtle : palette.accentMuted,
+                  borderColor: !canViewActivity ? palette.borderSubtle : palette.accentMuted,
                   "&:hover": {
-                    backgroundColor: !command ? palette.surface : palette.accentLight,
-                    borderColor: !command ? palette.borderSubtle : palette.accent,
+                    backgroundColor: !canViewActivity ? palette.surface : palette.accentLight,
+                    borderColor: !canViewActivity ? palette.borderSubtle : palette.accent,
                   },
                 }}
               >

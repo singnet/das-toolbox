@@ -15,6 +15,22 @@ from common.container_manager.agents.generic_agent_containers import (
     MorkDbContainerManager,
     CommandRouterContainerManager,
 )
+from common.container_manager.vault_container_manager import VaultContainerManager
+from common.container_manager.agents.jupyter_notebook_container_manager import (
+    JupyterNotebookContainerManager,
+)
+from common.container_manager.dbms.database_adapter_container_manager import (
+    DatabaseAdapterContainerManager,
+)
+from common.container_manager.metta.database_loader_container_manager import (
+    DatabaseLoaderContainerManager,
+)
+from common.factory.vault_manager_factory import VaultManagerFactory
+from common.factory.jupyter_notebook_manager_factory import JupyterNotebookManagerFactory
+from common.factory.database_adapter.database_adapter_factory import DatabaseAdapterFactory
+from common.factory.metta.database_loader_manager_factory import (
+    DatabaseLoaderContainerManagerFactory,
+)
 
 from common.factory.container_manager_factory import ContainerManagerFactory, ContainerTypes
 from settings.config import SECRETS_PATH
@@ -80,5 +96,21 @@ class LogsModule(Module):
             (
                 CommandRouterContainerManager,
                 container_factory.build(type=ContainerTypes.COMMAND_ROUTER),
+            ),
+            (
+                VaultContainerManager,
+                VaultManagerFactory().build(),
+            ),
+            (
+                JupyterNotebookContainerManager,
+                JupyterNotebookManagerFactory().build(),
+            ),
+            (
+                DatabaseAdapterContainerManager,
+                DatabaseAdapterFactory().build(),
+            ),
+            (
+                DatabaseLoaderContainerManager,
+                DatabaseLoaderContainerManagerFactory().build(),
             ),
         ]

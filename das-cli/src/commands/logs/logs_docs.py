@@ -151,7 +151,6 @@ DESCRIPTION
 
 COMMANDS
 
-    das-cli logs das                        Logs from the DAS core
     das-cli logs mongodb                    Logs from the MongoDB database
     das-cli logs redis                      Logs from the Redis cache
     das-cli logs attention-broker           Logs from the Attention Broker service
@@ -166,10 +165,6 @@ COMMANDS
     logs uses the first matching persistence from db_start_targets.
 
 EXAMPLES
-
-    Display logs from the DAS core:
-
-        das-cli logs das
 
     Display logs from MongoDB:
 
