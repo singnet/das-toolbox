@@ -46,7 +46,7 @@ jobs:
     steps:
       - name: Approve PR execution
         run: |
-        - echo "Approved!"
+          echo "Approved!"
 
   lint:
     needs: approve-pr-run
