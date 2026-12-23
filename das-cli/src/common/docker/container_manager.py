@@ -1,7 +1,7 @@
 import socket
 import time
 from pathlib import Path
-from typing import Any, Iterator, List, Optional, TypedDict, Union, cast
+from typing import Any, Generator, List, Optional, TypedDict, Union, cast
 
 import docker
 import docker.errors
@@ -235,7 +235,9 @@ class ContainerManager(DockerManager):
             "port": self._container.port,
         }
 
-    def logs(self, follow: bool = False, tail: Union[int, str] = "all") -> Iterator[str]:
+    def logs(
+        self, follow: bool = False, tail: Union[int, str] = "all"
+    ) -> Generator[str, None, None]:
         container_name = self.get_container().name
 
         try:

@@ -54,7 +54,9 @@ class BusNodeContainerManagerFactory:
             options={
                 "service": service_name,
                 "service_name": self.format_service_name(service_name),
-                "service_command_label": "query-agent" if service_name == "query-engine" else service_name,
+                "service_command_label": (
+                    "query-agent" if service_name == "query-engine" else service_name
+                ),
                 "service_port": service_port,
                 "service_endpoint": service_endpoint,
                 "default_bus_endpoint": default_bus_endpoint,

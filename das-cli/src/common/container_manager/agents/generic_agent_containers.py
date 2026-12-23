@@ -6,32 +6,42 @@ from common.docker.container_manager import ContainerManager
 class MongoDbContainerManager(ContainerManager):
     pass
 
+
 class RedisContainerManager(ContainerManager):
     pass
+
 
 class MorkDbContainerManager(ContainerManager):
     pass
 
+
 class AttentionBrokerContainerManager(ContainerManager):
     pass
+
 
 class AtomDbBrokerContainerManager(ContainerManager):
     pass
 
+
 class ContextBrokerContainerManager(ContainerManager):
     pass
+
 
 class LCAContainerManager(ContainerManager):
     pass
 
+
 class EvolutionAgentContainerManager(ContainerManager):
     pass
+
 
 class QueryAgentContainerManager(ContainerManager):
     pass
 
+
 class CommandRouterContainerManager(ContainerManager):
     pass
+
 
 class ContainerTypes(Enum):
     MONGODB = (MongoDbContainerManager, "atomdb.mongodb")

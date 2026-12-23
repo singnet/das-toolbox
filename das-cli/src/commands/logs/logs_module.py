@@ -1,21 +1,19 @@
 import os
 
-from common import Module
+from common import Module, Settings
 from common.config.store import JsonConfigStore
-
 from common.container_manager.agents.generic_agent_containers import (
     AtomDbBrokerContainerManager,
     AttentionBrokerContainerManager,
+    CommandRouterContainerManager,
     ContextBrokerContainerManager,
     EvolutionAgentContainerManager,
     LCAContainerManager,
-    QueryAgentContainerManager,
     MongoDbContainerManager,
-    RedisContainerManager,
     MorkDbContainerManager,
-    CommandRouterContainerManager,
+    QueryAgentContainerManager,
+    RedisContainerManager,
 )
-from common.container_manager.vault_container_manager import VaultContainerManager
 from common.container_manager.agents.jupyter_notebook_container_manager import (
     JupyterNotebookContainerManager,
 )
@@ -25,17 +23,17 @@ from common.container_manager.dbms.database_adapter_container_manager import (
 from common.container_manager.metta.database_loader_container_manager import (
     DatabaseLoaderContainerManager,
 )
-from common.factory.vault_manager_factory import VaultManagerFactory
-from common.factory.jupyter_notebook_manager_factory import JupyterNotebookManagerFactory
+from common.container_manager.vault_container_manager import VaultContainerManager
+from common.factory.container_manager_factory import ContainerManagerFactory, ContainerTypes
 from common.factory.database_adapter.database_adapter_factory import DatabaseAdapterFactory
+from common.factory.jupyter_notebook_manager_factory import JupyterNotebookManagerFactory
 from common.factory.metta.database_loader_manager_factory import (
     DatabaseLoaderContainerManagerFactory,
 )
-
-from common.factory.container_manager_factory import ContainerManagerFactory, ContainerTypes
+from common.factory.vault_manager_factory import VaultManagerFactory
 from settings.config import SECRETS_PATH
 
-from .logs_cli import LogsCli, Settings
+from .logs_cli import LogsCli
 
 
 class LogsModule(Module):

@@ -104,7 +104,9 @@ def _persistence_supports_service(persistence_type: str, service: str | None) ->
     return False
 
 
-def _redis_mongo(command, action: str, provider, *, prune: bool, service: str | None = None) -> None:
+def _redis_mongo(
+    command, action: str, provider, *, prune: bool, service: str | None = None
+) -> None:
     if service == "morkdb":
         command.log(
             "MorkDB is not configured for the current AtomDB type.",

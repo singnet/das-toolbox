@@ -41,9 +41,7 @@ class ContainerManagerFactory:
         return self._settings.get(f"{type.settings_path}.endpoint")
 
     def _adapterdb_endpoint(self, type: ContainerTypes) -> str:
-        return self._settings.get(
-            f"atomdb.adapterdb.atomdb_backend.{type.name.lower()}.endpoint"
-        )
+        return self._settings.get(f"atomdb.adapterdb.atomdb_backend.{type.name.lower()}.endpoint")
 
     def _remotedb_endpoint(self, type: ContainerTypes) -> str:
         db_key = type.name.lower()

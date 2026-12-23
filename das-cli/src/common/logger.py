@@ -7,7 +7,7 @@ class LoggerError(Exception): ...  # noqa: E701
 
 
 class Logger:
-    __instance = None
+    __instance: "Logger | None" = None
 
     @staticmethod
     def get_instance():
