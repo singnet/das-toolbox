@@ -5,7 +5,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from services_init import CONFIG_SERVICES, WEB_CONFIG
-from shared.dtos.configuration_entries_dto import ConfigurationEntriesDto
 
 router = APIRouter(prefix="/config", tags=["Configuration"])
 
@@ -16,8 +15,8 @@ class ContextMappingBody(BaseModel):
 
 
 @router.post("/save")
-async def save_config(configuration_entries: ConfigurationEntriesDto):
-    result = await CONFIG_SERVICES.save_config(configuration_entries)
+async def save_config(flat_config: dict[str, dict[str, Any] | None]):
+    result = await CONFIG_SERVICES.save_config(flat_config)
 
     return JSONResponse(status_code=200, content=result)
 
@@ -44,7 +43,7 @@ async def get_config():
     return JSONResponse(
         status_code=200,
         content={
-            "content": WEB_CONFIG.require_config_dictionary()
+            "content": WEB_CONFIG.require_service_hosts()
         },
     )
 

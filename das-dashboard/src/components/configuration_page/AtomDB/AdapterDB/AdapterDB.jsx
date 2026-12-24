@@ -1,107 +1,73 @@
 import {
   Box,
+  Button,
   Checkbox,
+  Divider,
   FormControl,
   FormControlLabel,
   Radio,
   RadioGroup,
   TextField,
-  Typography,
-  Divider,
-  MenuItem,
-  Button
+  Typography
 } from "@mui/material"
 import { useRef, useState } from "react"
+import { extractApiError } from "../../../../api/APIUtils"
+import { saveContextMapping } from "../../../../api/ConfigAPI"
+import { credentialPasswordField, credentialUsernameField, disableAutofillField } from "../../../../utils/credentialFieldProps"
 import { useConfig } from "../../../global_providers/ConfigurationProvider"
 import { useToast } from "../../../global_providers/ToastProvider"
-import { saveContextMapping } from "../../../../api/ConfigAPI"
-import { extractApiError } from "../../../../api/APIUtils"
-import { MANAGED_CONTEXT_MAPPING_PATH } from "./adapterConstants"
-import { initAdapterBackend, parsePortValue } from "../../configFormUtils"
-import { ConfigForm } from "../../ConfigForm"
-import { portField, pathField } from "../../formValidation"
-import { credentialPasswordField, credentialUsernameField, disableAutofillField } from "../../../../utils/credentialFieldProps"
-import { AdapterBackendOptions } from "./AdapterBackendOptions"
+import { ConfigSelect, ConfigSwitch, ConfigTextField } from "../../ConfigFields"
+import { DATABASE_LABELS, initDatabaseFields } from "../../configFormUtils"
+import { pathField, portField } from "../../formValidation"
 import {
-  GridSpan9,
+  CheckboxContainer,
+  GridSpan12,
   GridSpan3,
   GridSpan4,
-  GridSpan12,
-  CheckboxContainer,
-  SectionTitle,
-  ActionButtonContainer,
-  GridSpan5
+  GridSpan5,
+  GridSpan9,
+  SectionTitle
 } from "../AtomDBStyled"
-import { SaveButton } from "../../Agents/Agents.styled"
+import { DatabaseFields } from "../DatabaseFields"
+import { MANAGED_CONTEXT_MAPPING_PATH } from "./adapterConstants"
 
-export function AdapterDBOptions() {
-  const { updateField, getAtomdbTemplate } = useConfig()
+function Title({ children }) {
+  return (
+    <SectionTitle>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{children}</Typography>
+    </SectionTitle>
+  )
+}
+
+function ContextMapping({ values, onChange }) {
   const { showToast } = useToast()
-
-  const template = getAtomdbTemplate("adapterdb") || {}
-  const defaultBackendType = template.atomdb_backend?.type || "morkdb"
-
-  const form = useRef({
-    atomdb_type: "adapterdb",
-    adapter_type: template.adapter_type || "postgres",
-    adapter_endpoint: template.adapter_endpoint || "localhost",
-    adapter_port: template.adapter_port ?? 40023,
-    db_host: template.db_host || "",
-    db_port: template.db_port ?? 5432,
-    db_name: template.db_name || "",
-    db_username: template.db_username || "",
-    db_password: template.db_password || "",
-    export_metta_enabled: template.export_metta_enabled ?? true,
-    export_metta_output_dir: template.export_metta_output_dir || "",
-    persistence_reuse_mongodb: template.persistence_reuse_mongodb ?? true
-  })
-
-  const [adapterType, setAdapterType] = useState(form.current.adapter_type)
-  const [backendType, setBackendType] = useState(defaultBackendType)
-  const [contextMappingMode, setContextMappingMode] = useState("content")
-  const [contextMappingContent, setContextMappingContent] = useState("")
-
-  const [contextMappingPath, setContextMappingPath] = useState("")
-
+  const [content, setContent] = useState("")
   const fileInputRef = useRef(null)
-  const backendRef = useRef(initAdapterBackend(template, defaultBackendType, getAtomdbTemplate))
 
-  const handleBackendTypeChange = (nextType) => {
-    setBackendType(nextType)
-    backendRef.current = initAdapterBackend(
-      getAtomdbTemplate("adapterdb") || {},
-      nextType,
-      getAtomdbTemplate
-    )
-  }
+  // Pasted content always goes to the file managed by the server.
+  const usesPath = values.context_mapping_path !== MANAGED_CONTEXT_MAPPING_PATH
 
-  const handleLoadContextFile = async (event) => {
-    const file = event.target.files?.[0]
+  const handleLoadFile = async (event) => {
+    const input = event.target
+    const file = input.files?.[0]
     if (!file) {
       return
     }
 
     try {
-      const text = await file.text()
-      setContextMappingContent(text)
-      setContextMappingMode("content")
+      setContent(await file.text())
       showToast({ message: "File loaded into editor. Click Save to upload.", severity: "info" })
     } catch (error) {
       console.error(error)
       showToast({ message: "Failed to read file", severity: "error" })
     } finally {
-      event.target.value = ""
+      input.value = ""
     }
   }
 
-  const handleSaveContextMapping = async () => {
+  const handleSave = async () => {
     try {
-      if (contextMappingMode === "path") {
-        await saveContextMapping({ path: contextMappingPath })
-      } else {
-        await saveContextMapping({ content: contextMappingContent })
-      }
-
+      await saveContextMapping(usesPath ? { path: values.context_mapping_path } : { content })
       showToast({ message: "Context mapping saved", severity: "success" })
     } catch (error) {
       console.error(error)
@@ -110,151 +76,14 @@ export function AdapterDBOptions() {
     }
   }
 
-  const handleSave = () => {
-    const contextPath = contextMappingMode === "path"
-      ? contextMappingPath.trim()
-      : MANAGED_CONTEXT_MAPPING_PATH
-
-    updateField("atomdb", {
-      ...structuredClone(form.current),
-      atomdb_backend: structuredClone(backendRef.current),
-      context_mapping_path: contextPath,
-    })
-    showToast({ message: "AtomDB settings applied", severity: "success" })
-  }
-
   return (
-    <ConfigForm onSubmit={handleSave}>
-      <SectionTitle>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Adapter Connection</Typography>
-      </SectionTitle>
-
-      <GridSpan4>
-        <TextField
-          select
-          fullWidth
-          label="Adapter Type"
-          size="small"
-          value={adapterType}
-          onChange={(e) => {
-            setAdapterType(e.target.value)
-            form.current.adapter_type = e.target.value
-          }}
-        >
-          <MenuItem value="postgres">PostgreSQL</MenuItem>
-        </TextField>
-      </GridSpan4>
-
-      <GridSpan5>
-        <TextField
-          fullWidth
-          label="Adapter Endpoint"
-          size="small"
-          required
-          {...disableAutofillField}
-          defaultValue={form.current.adapter_endpoint}
-          onChange={(e) => {
-            form.current.adapter_endpoint = e.target.value
-          }}
-        />
-      </GridSpan5>
-
-      <GridSpan3>
-        <TextField
-          fullWidth
-          label="Adapter Port"
-          type="number"
-          size="small"
-          required
-          defaultValue={form.current.adapter_port}
-          onChange={(e) => {
-            form.current.adapter_port = parsePortValue(e.target.value)
-          }}
-          {...portField}
-        />
-      </GridSpan3>
-
-      <SectionTitle>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Database Credentials</Typography>
-      </SectionTitle>
-
-      <GridSpan9>
-        <TextField
-          fullWidth
-          label="Database Host"
-          size="small"
-          required
-          {...disableAutofillField}
-          defaultValue={form.current.db_host}
-          onChange={(e) => {
-            form.current.db_host = e.target.value
-          }}
-        />
-      </GridSpan9>
-
-      <GridSpan3>
-        <TextField
-          fullWidth
-          label="Database Port"
-          type="number"
-          size="small"
-          required
-          defaultValue={form.current.db_port}
-          onChange={(e) => {
-            form.current.db_port = parsePortValue(e.target.value)
-          }}
-          {...portField}
-        />
-      </GridSpan3>
-
-      <GridSpan4>
-        <TextField
-          fullWidth
-          label="Database Name"
-          size="small"
-          required
-          {...disableAutofillField}
-          defaultValue={form.current.db_name}
-          onChange={(e) => {
-            form.current.db_name = e.target.value
-          }}
-        />
-      </GridSpan4>
-
-      <GridSpan4>
-        <TextField
-          fullWidth
-          label="Username"
-          size="small"
-          required
-          {...credentialUsernameField}
-          defaultValue={form.current.db_username}
-          onChange={(e) => {
-            form.current.db_username = e.target.value
-          }}
-        />
-      </GridSpan4>
-
-      <GridSpan4>
-        <TextField
-          fullWidth
-          label="Password"
-          size="small"
-          required
-          {...credentialPasswordField}
-          defaultValue={form.current.db_password}
-          onChange={(e) => {
-            form.current.db_password = e.target.value
-          }}
-        />
-      </GridSpan4>
-
+    <>
       <GridSpan12>
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
             Context Mapping
           </Typography>
-          <Button variant="contained" size="small" onClick={handleSaveContextMapping}>
+          <Button variant="contained" size="small" onClick={handleSave}>
             Save
           </Button>
         </Box>
@@ -262,8 +91,10 @@ export function AdapterDBOptions() {
         <FormControl sx={{ mb: 1 }}>
           <RadioGroup
             row
-            value={contextMappingMode}
-            onChange={(e) => setContextMappingMode(e.target.value)}
+            value={usesPath ? "path" : "content"}
+            onChange={({ target }) =>
+              onChange("context_mapping_path", target.value === "path" ? "" : MANAGED_CONTEXT_MAPPING_PATH)
+            }
           >
             <FormControlLabel value="content" control={<Radio size="small" />} label="Paste content" />
             <FormControlLabel value="path" control={<Radio size="small" />} label="Use file path" />
@@ -273,19 +104,21 @@ export function AdapterDBOptions() {
           </Typography>
         </FormControl>
 
-        {contextMappingMode === "content" ? (
+        {usesPath ? (
+          <ConfigTextField
+            values={values}
+            onChange={onChange}
+            name="context_mapping_path"
+            label="Context Mapping File Path"
+            {...pathField}
+          />
+        ) : (
           <>
             <Box sx={{ display: "flex", justifyContent: "flex-start", mb: 1 }}>
               <Button variant="outlined" size="small" onClick={() => fileInputRef.current?.click()}>
                 Load from file
               </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".sql"
-                hidden
-                onChange={handleLoadContextFile}
-              />
+              <input ref={fileInputRef} type="file" accept=".sql" hidden onChange={handleLoadFile} />
             </Box>
             <TextField
               fullWidth
@@ -293,101 +126,99 @@ export function AdapterDBOptions() {
               minRows={8}
               placeholder="Paste or type the context mapping content here"
               size="small"
-              value={contextMappingContent}
-              onChange={(e) => setContextMappingContent(e.target.value)}
+              value={content}
+              onChange={({ target }) => setContent(target.value)}
             />
           </>
-        ) : (
-          <TextField
-            fullWidth
-            label="Context Mapping File Path"
-            size="small"
-            required
-            placeholder=""
-            value={contextMappingPath}
-            onChange={(e) => setContextMappingPath(e.target.value)}
-            {...pathField}
-          />
         )}
       </GridSpan12>
 
-      {contextMappingMode === "path" && (
+      {usesPath && (
         <GridSpan12>
-          <TextField
-            fullWidth
+          <ConfigTextField
+            values={values}
+            onChange={onChange}
+            name="export_metta_output_dir"
             label="MeTTa Output Path"
-            size="small"
-            placeholder=""
-            defaultValue={form.current.export_metta_output_dir}
-            onChange={(e) => {
-              form.current.export_metta_output_dir = e.target.value
-            }}
+            required={false}
             {...pathField}
           />
         </GridSpan12>
       )}
+    </>
+  )
+}
+
+export function AdapterDBFields({ values, onChange }) {
+  const { getAtomdbSection } = useConfig()
+  const form = { values, onChange }
+  const backend = values.atomdb_backend || {}
+
+  const setBackendType = (type) => {
+    onChange("atomdb_backend", (current) => ({
+      type,
+      ...initDatabaseFields(type, current, getAtomdbSection(type), { withCluster: true })
+    }))
+  }
+
+  return (
+    <>
+      <Title>Adapter Connection</Title>
+      <GridSpan4>
+        <ConfigSelect {...form} name="adapter_type" label="Adapter Type" options={{ postgres: "PostgreSQL" }} />
+      </GridSpan4>
+      <GridSpan5>
+        <ConfigTextField {...form} name="adapter_endpoint" label="Adapter Endpoint" {...disableAutofillField} />
+      </GridSpan5>
+      <GridSpan3>
+        <ConfigTextField {...form} name="adapter_port" label="Adapter Port" type="number" {...portField} />
+      </GridSpan3>
+
+      <Title>Database Credentials</Title>
+      <GridSpan9>
+        <ConfigTextField {...form} name="db_host" label="Database Host" {...disableAutofillField} />
+      </GridSpan9>
+      <GridSpan3>
+        <ConfigTextField {...form} name="db_port" label="Database Port" type="number" {...portField} />
+      </GridSpan3>
+      <GridSpan4>
+        <ConfigTextField {...form} name="db_name" label="Database Name" {...disableAutofillField} />
+      </GridSpan4>
+      <GridSpan4>
+        <ConfigTextField {...form} name="db_username" label="Username" {...credentialUsernameField} />
+      </GridSpan4>
+      <GridSpan4>
+        <ConfigTextField {...form} name="db_password" label="Password" {...credentialPasswordField} />
+      </GridSpan4>
+
+      <ContextMapping {...form} />
 
       <CheckboxContainer>
-        <FormControlLabel
-          label="Export MeTTa on Mapping"
-          control={
-            <Checkbox
-              size="small"
-              defaultChecked={form.current.export_metta_enabled}
-              onChange={(e) => {
-                form.current.export_metta_enabled = e.target.checked
-              }}
-            />
-          }
-        />
-        <FormControlLabel
-          label="Reuse MongoDB Persistence"
-          control={
-            <Checkbox
-              size="small"
-              defaultChecked={form.current.persistence_reuse_mongodb}
-              onChange={(e) => {
-                form.current.persistence_reuse_mongodb = e.target.checked
-              }}
-            />
-          }
-        />
+        <ConfigSwitch {...form} name="export_metta_enabled" label="Export MeTTa on Mapping" control={Checkbox} size="small" />
+        <ConfigSwitch {...form} name="persistence_reuse_mongodb" label="Reuse MongoDB Persistence" control={Checkbox} size="small" />
       </CheckboxContainer>
 
       <GridSpan12>
         <Divider sx={{ my: 1 }} />
       </GridSpan12>
 
-      <SectionTitle>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>AtomDB Backend</Typography>
-      </SectionTitle>
-
+      <Title>AtomDB Backend</Title>
       <GridSpan12>
-        <TextField
-          select
-          fullWidth
-          size="small"
+        <ConfigSelect
+          name="type"
           label="Backend Type"
-          value={backendType}
-          onChange={(e) => handleBackendTypeChange(e.target.value)}
-        >
-          <MenuItem value="inmemorydb">In Memory</MenuItem>
-          <MenuItem value="redismongodb">Redis + MongoDB</MenuItem>
-          <MenuItem value="morkdb">MorkDB + MongoDB</MenuItem>
-        </TextField>
+          options={DATABASE_LABELS}
+          values={backend}
+          onChange={(_, type) => setBackendType(type)}
+        />
       </GridSpan12>
-
-      <AdapterBackendOptions
-        key={backendType}
-        backendType={backendType}
-        backendRef={backendRef}
+      <DatabaseFields
+        key={backend.type}
+        type={backend.type}
+        values={backend}
+        onChange={(name, value) => onChange("atomdb_backend", (current) => ({ ...current, [name]: value }))}
+        withCluster
       />
-
-      <ActionButtonContainer>
-        <SaveButton variant="contained" color="success" type="submit">
-          Apply AtomDB settings
-        </SaveButton>
-      </ActionButtonContainer>
-    </ConfigForm>
+    </>
   )
 }

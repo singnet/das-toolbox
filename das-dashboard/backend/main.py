@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
     init_db()
     WEB_CONFIG.load_user_profile()
     try:
-        WEB_CONFIG.load_config_dictionary(required=False)
+        WEB_CONFIG.load_service_hosts(required=False)
     except ConfigurationFileLoadError as error:
         logger.info("Configuration not loaded at startup: %s", error)
 

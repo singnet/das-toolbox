@@ -1,3 +1,5 @@
+from shared.internal.constants import ADAPTER_CONTEXT_MAPPING_FILE
+
 # Flat export contract — same shape the frontend sends and receives.
 FLAT_SECTION_ORDER = (
     "atomdb",
@@ -73,24 +75,21 @@ ATOMDB_TEMPLATES = {
                 "uid": "peer1",
                 "type": "redismongodb",
                 "context": "remotedb_test_peer1_",
-                "mongodb": {
-                    "endpoint": "0.0.0.0:40021",
-                    "username": "admin",
-                    "password": "admin",
-                },
-                "redis": {
-                    "endpoint": "0.0.0.0:40020",
-                    "cluster": False,
-                },
+                "redis_endpoint": "0.0.0.0",
+                "redis_port": 40020,
+                "mongo_endpoint": "0.0.0.0",
+                "mongo_port": 40021,
+                "mongo_username": "admin",
+                "mongo_password": "admin",
                 "local_persistence": {
                     "type": "morkdb",
                     "context": "remotedb_test_peer1_local_",
-                    "mongodb": {
-                        "endpoint": "0.0.0.0:40021",
-                        "username": "admin",
-                        "password": "admin",
-                    },
-                    "morkdb": {"endpoint": "0.0.0.0:40022"},
+                    "mork_endpoint": "0.0.0.0",
+                    "mork_port": 40022,
+                    "mongo_endpoint": "0.0.0.0",
+                    "mongo_port": 40021,
+                    "mongo_username": "admin",
+                    "mongo_password": "admin",
                 },
             },
             {
@@ -114,7 +113,7 @@ ATOMDB_TEMPLATES = {
         "db_name": "admindb",
         "db_username": "admin",
         "db_password": "admin",
-        "context_mapping_path": "",
+        "context_mapping_path": ADAPTER_CONTEXT_MAPPING_FILE,
         "export_metta_enabled": True,
         "export_metta_output_dir": "",
         "persistence_reuse_mongodb": True,
@@ -165,10 +164,6 @@ CONSTANTS = {
     "agents.link_creation": {
         "endpoint": "0.0.0.0:40003",
         "ports_range": "43000:43999",
-        "unique_assignment_flag": False,
-        "positive_importance_flag": False,
-        "disregard_importance_flag": False,
-        "unique_value_flag": False,
         "max_successful_creation_per_round": 10,
         "max_unproductive_visits_per_round": 500,
         "max_visit_attempts_per_round": 20,

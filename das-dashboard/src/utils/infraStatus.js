@@ -1,4 +1,5 @@
 import { fetchDashboardDataStatic } from "../api/MetricsAPI";
+import { isAtomDbService } from "./serviceRows";
 
 export const DEFAULT_INFRA_STATUS = {
   atomDbOnline: false,
@@ -15,39 +16,12 @@ const ARCHITECTURE_COMMAND_LABELS = new Set([
   "evolution-agent",
 ]);
 
-const ATOMDB_NAME_MARKERS = [
-  "mongodb",
-  "redis",
-  "morkdb",
-  "database-adapter",
-  "das-database-adapter",
-];
-
-const ATOMDB_COMMAND_LABELS = new Set([
-  "db",
-  "database-adapter",
-  "database",
-  "mongodb",
-  "redis",
-  "morkdb",
-]);
-
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isRunning(status) {
   return String(status ?? "").toLowerCase() === "running";
-}
-
-function isAtomDbEntry(entry) {
-  const label = String(entry?.service_command_label ?? "").toLowerCase();
-  if (ATOMDB_COMMAND_LABELS.has(label)) {
-    return true;
-  }
-
-  const name = String(entry?.container_name ?? "").toLowerCase();
-  return ATOMDB_NAME_MARKERS.some((marker) => name.includes(marker));
 }
 
 function isArchitectureEntry(entry) {
@@ -103,7 +77,7 @@ export function getInfraStatusFromStaticMetrics(metrics, expectedDatabases = [])
       continue;
     }
 
-    if (isAtomDbEntry(entry)) {
+    if (isAtomDbService(entry)) {
       atomDbOnline = true;
     }
 

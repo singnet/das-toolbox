@@ -5,7 +5,7 @@ from common.config.store import JsonConfigStore
 from settings.config import SECRETS_PATH
 
 from .config_cli import ConfigCli, RemoteContextManager
-from .config_provider import InteractiveConfigProvider, NonInteractiveConfigProvider
+from .config_provider import NonInteractiveConfigProvider
 
 
 class ConfigModule(Module):
@@ -20,7 +20,6 @@ class ConfigModule(Module):
         self._dependency_list = [
             (Settings, lambda: self._settings),
             (NonInteractiveConfigProvider, self._non_interactive_config_provider_factory),
-            (InteractiveConfigProvider, self._interactive_config_provider_factory),
             (RemoteContextManager, self._remote_context_manager),
         ]
 
@@ -29,6 +28,3 @@ class ConfigModule(Module):
 
     def _non_interactive_config_provider_factory(self) -> NonInteractiveConfigProvider:
         return NonInteractiveConfigProvider(self._settings)
-
-    def _interactive_config_provider_factory(self) -> InteractiveConfigProvider:
-        return InteractiveConfigProvider(self._settings)

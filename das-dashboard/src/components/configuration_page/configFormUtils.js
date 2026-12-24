@@ -1,155 +1,86 @@
-export function parsePortValue(raw) {
-  if (raw === "") {
-    return undefined
-  }
+import { useCallback, useState } from "react"
 
-  return Number(raw)
+// What is being typed in a form. It reaches the configuration when Apply is clicked.
+export function useDraft(createInitial) {
+  const [draft, setDraft] = useState(createInitial)
+
+  // The value can be a function of the previous one, as in React's setState.
+  const setField = useCallback((name, value) => {
+    setDraft((prev) => ({
+      ...prev,
+      [name]: typeof value === "function" ? value(prev[name]) : value
+    }))
+  }, [])
+
+  return [draft, setField, setDraft]
 }
 
-export function splitEndpoint(endpoint, defaultHost = "localhost", defaultPort = 40020) {
-  if (!endpoint) {
-    return { host: defaultHost, port: defaultPort }
+export function parseNumber(raw) {
+  return raw === "" || raw === undefined ? undefined : Number(raw)
+}
+
+export function splitEndpoint(endpoint) {
+  const [host, port] = (endpoint || "").split(":")
+  return { host, port: parseNumber(port) }
+}
+
+export function initAgentForm({ endpoint, ports_range, ...params } = {}) {
+  const form = { ...params }
+
+  if (endpoint) {
+    const { host, port } = splitEndpoint(endpoint)
+    form.endpoint_ip = host
+    form.endpoint_port = port
   }
 
-  const [host, port] = String(endpoint).split(":")
+  if (ports_range) {
+    const [start, end] = ports_range.split(":").map(Number)
+    form.ports_range_start = start
+    form.ports_range_end = end
+  }
 
+  return form
+}
+
+export function buildAgentPayload({
+  endpoint_ip,
+  endpoint_port,
+  ports_range_start,
+  ports_range_end,
+  ...params
+}) {
   return {
-    host: host || defaultHost,
-    port: Number(port) || defaultPort
+    ...(endpoint_ip && { endpoint: `${endpoint_ip}:${endpoint_port}` }),
+    ...(ports_range_start && { ports_range: `${ports_range_start}:${ports_range_end}` }),
+    ...params
   }
 }
 
-export function parsePortsRange(range, defaultStart = 42000, defaultEnd = 42999) {
-  if (!range) {
-    return { start: defaultStart, end: defaultEnd }
-  }
-
-  const [start, end] = String(range).split(":")
-
-  return {
-    start: Number(start) || defaultStart,
-    end: Number(end) || defaultEnd
-  }
+export const DATABASE_LABELS = {
+  redismongodb: "Redis + MongoDB",
+  morkdb: "Mork + MongoDB",
+  inmemorydb: "In Memory"
 }
 
-const CONNECTION_FIELDS = [
-  "endpoint_ip",
-  "endpoint_port",
-  "ports_range_start",
-  "ports_range_end"
-]
-
-export function buildAgentPayload(form, { withPortRange = true } = {}) {
-  const payload = {
-    endpoint: `${form.endpoint_ip}:${form.endpoint_port}`
-  }
-
-  if (withPortRange) {
-    payload.ports_range = `${form.ports_range_start}:${form.ports_range_end}`
-  }
-
-  Object.entries(form).forEach(([key, value]) => {
-    if (!CONNECTION_FIELDS.includes(key)) {
-      payload[key] = value
-    }
-  })
-
-  return payload
+// Field prefix and label of the databases of each type.
+export const DATABASES = {
+  redismongodb: { redis: "Redis", mongo: "MongoDB" },
+  morkdb: { mork: "MorkDB", mongo: "MongoDB" },
+  inmemorydb: {}
 }
 
-export function initAgentConnection(sectionDefaults, agentKey) {
-  const defaults = sectionDefaults?.[`agents.${agentKey}`] || {}
-  const endpoint = splitEndpoint(defaults.endpoint, "0.0.0.0", 40000)
-  const range = parsePortsRange(defaults.ports_range)
+const CONNECTION_FIELDS = ["endpoint", "port", "username", "password"]
+const CLUSTER_FIELDS = ["cluster", "nodes"]
 
-  return {
-    endpoint_ip: endpoint.host,
-    endpoint_port: endpoint.port,
-    ports_range_start: range.start,
-    ports_range_end: range.end
-  }
-}
+// The database fields for a type: keeps the current values that still apply, and
+// takes the others from the defaults.
+export function initDatabaseFields(type, current, defaults, { withCluster = false } = {}) {
+  const fields = withCluster ? [...CONNECTION_FIELDS, ...CLUSTER_FIELDS] : CONNECTION_FIELDS
 
-export function initCommandRouterForm(sectionDefaults, agentKey = "command_router") {
-  const defaults = sectionDefaults?.[`agents.${agentKey}`] || {}
-
-  return {
-    ...initAgentConnection(sectionDefaults, agentKey),
-    http_api_port: defaults.http_api_port ?? 40009
-  }
-}
-
-export function getAgentParam(sectionDefaults, agentKey, param, fallback) {
-  const section = sectionDefaults?.[`agents.${agentKey}`]
-  return section?.[param] ?? fallback
-}
-
-export function initRedisMongoConnection(atomdbDefaults, { withCluster = false } = {}) {
-  const connection = {
-    redis_endpoint: atomdbDefaults?.redis_endpoint || "localhost",
-    redis_port: atomdbDefaults?.redis_port ?? 40020,
-    mongo_endpoint: atomdbDefaults?.mongo_endpoint || "localhost",
-    mongo_port: atomdbDefaults?.mongo_port ?? 40021,
-    mongo_username: atomdbDefaults?.mongo_username || "admin",
-    mongo_password: atomdbDefaults?.mongo_password || "admin"
-  }
-
-  if (!withCluster) {
-    return connection
-  }
-
-  return {
-    ...connection,
-    redis_cluster: atomdbDefaults?.redis_cluster ?? false,
-    mongo_cluster: atomdbDefaults?.mongo_cluster ?? false,
-    redis_nodes: atomdbDefaults?.redis_nodes || [],
-    mongo_nodes: atomdbDefaults?.mongo_nodes || []
-  }
-}
-
-export function initMorkMongoConnection(atomdbDefaults, { withCluster = false } = {}) {
-  const connection = {
-    mork_endpoint: atomdbDefaults?.mork_endpoint || "localhost",
-    mork_port: atomdbDefaults?.mork_port ?? 40022,
-    mongo_endpoint: atomdbDefaults?.mongo_endpoint || "localhost",
-    mongo_port: atomdbDefaults?.mongo_port ?? 40021,
-    mongo_username: atomdbDefaults?.mongo_username || "admin",
-    mongo_password: atomdbDefaults?.mongo_password || "admin"
-  }
-
-  if (!withCluster) {
-    return connection
-  }
-
-  return {
-    ...connection,
-    mongo_cluster: atomdbDefaults?.mongo_cluster ?? false,
-    mongo_nodes: atomdbDefaults?.mongo_nodes || []
-  }
-}
-
-export function initAdapterBackend(atomdbDefaults, backendType, getAtomdbTemplate) {
-  const backendDefaults = atomdbDefaults?.atomdb_backend || {}
-
-  if (backendType === "inmemorydb") {
-    return { type: "inmemorydb" }
-  }
-
-  if (backendType === "redismongodb") {
-    const defaults = getAtomdbTemplate?.("redismongodb") || {}
-    return {
-      type: "redismongodb",
-      ...initRedisMongoConnection({ ...defaults, ...backendDefaults }, { withCluster: true })
-    }
-  }
-
-  if (backendType === "morkdb") {
-    const defaults = getAtomdbTemplate?.("morkdb") || {}
-    return {
-      type: "morkdb",
-      ...initMorkMongoConnection({ ...defaults, ...backendDefaults }, { withCluster: true })
-    }
-  }
-
-  return { type: backendType }
+  return Object.fromEntries(
+    Object.entries({ ...defaults, ...current }).filter(([key]) => {
+      const [database, field] = key.split("_")
+      return database in DATABASES[type] && fields.includes(field)
+    })
+  )
 }

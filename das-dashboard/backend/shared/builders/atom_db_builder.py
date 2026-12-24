@@ -1,34 +1,24 @@
-from shared.builders.builder_helpers import _get, _is_missing, _require
+from shared.builders.builder_helpers import _is_missing, _require
 from shared.internal.constants import LOCAL_HOSTS
 from shared.utils.adapter_context_mapping import validate_context_mapping_path
 
 
 class AtomDbBuilder:
 
-    REDIS_IMAGE = "redis:7.2.3-alpine"
-    MONGO_IMAGE = "mongodb/mongodb-community-server:8.0.4-ubuntu2204"
-    MORK_IMAGE = "trueagi/das:mork-server-1.0.4"
+    IMAGES = {
+        "redis": "redis:7.2.3-alpine",
+        "mongodb": "mongodb/mongodb-community-server:8.0.4-ubuntu2204",
+        "morkdb": "trueagi/das:mork-server-1.0.4",
+    }
 
-    _REDIS_MONGO_FIELDS = (
-        "redis_endpoint",
-        "redis_port",
-        "mongo_endpoint",
-        "mongo_port",
-        "mongo_username",
-        "mongo_password",
-    )
+    _MONGO_FIELDS = ("mongo_endpoint", "mongo_port", "mongo_username", "mongo_password")
 
-    _MORK_CONNECTION_FIELDS = (
-        "mork_endpoint",
-        "mork_port",
-    )
-
-    _MONGO_CONNECTION_FIELDS = (
-        "mongo_endpoint",
-        "mongo_port",
-        "mongo_username",
-        "mongo_password",
-    )
+    # Database types that hold connections of their own, with the fields each one needs.
+    _DATABASE_FIELDS = {
+        "redismongodb": ("redis_endpoint", "redis_port", *_MONGO_FIELDS),
+        "morkdb": ("mork_endpoint", "mork_port", *_MONGO_FIELDS),
+        "inmemorydb": (),
+    }
 
     _ADAPTER_FIELDS = (
         "adapter_endpoint",
@@ -51,176 +41,96 @@ class AtomDbBuilder:
 
     def build(self, flat_atomdb: dict) -> dict:
         _require(flat_atomdb, "atomdb_type")
-
         atomdb_type = flat_atomdb["atomdb_type"]
-        builders = {
-            "redismongodb": self._build_redis_mongo,
-            "morkdb": self._build_mork_mongo,
-            "inmemorydb": self._build_inmemory_db,
-            "remotedb": self._build_remote_db,
-            "adapterdb": self._build_adapter_db,
+
+        if atomdb_type == "remotedb":
+            atomdb = self._build_remote_db(flat_atomdb)
+        elif atomdb_type == "adapterdb":
+            atomdb = self._build_adapter_db(flat_atomdb)
+        else:
+            atomdb = self._build_databases(atomdb_type, flat_atomdb, "atomdb")
+
+        return {
+            "type": atomdb_type,
+            **atomdb,
+            "uid": flat_atomdb.get("atomdb_uid") or "local",
+            "composite_type_enabled": flat_atomdb.get("composite_type_enabled", True),
         }
 
-        builder = builders.get(atomdb_type)
-        if not builder:
-            raise ValueError(f"Unsupported atomdb type: {atomdb_type}")
+    def _build_connections(self, database_type: str, flat: dict, where: str) -> dict:
+        """How to reach the databases. Remote peers and local persistences need only this."""
+        if database_type not in self._DATABASE_FIELDS:
+            raise ValueError(f"Unsupported database type at {where}: {database_type}")
 
-        atomdb = builder(flat_atomdb)
-        atomdb["uid"] = flat_atomdb.get("atomdb_uid") or "local"
-        atomdb["composite_type_enabled"] = flat_atomdb.get("composite_type_enabled", True)
-        return atomdb
+        _require(flat, *self._DATABASE_FIELDS[database_type], label=where)
+        if database_type == "inmemorydb":
+            return {}
 
-    @staticmethod
-    def _endpoint(host: str, port) -> str:
-        return f"{host}:{port}"
+        connections = {
+            "mongodb": {
+                "endpoint": f"{flat['mongo_endpoint']}:{flat['mongo_port']}",
+                "username": flat["mongo_username"],
+                "password": flat["mongo_password"],
+            }
+        }
+        if database_type == "morkdb":
+            connections["morkdb"] = {"endpoint": f"{flat['mork_endpoint']}:{flat['mork_port']}"}
+        else:
+            connections["redis"] = {
+                "endpoint": f"{flat['redis_endpoint']}:{flat['redis_port']}",
+                "cluster": False,
+            }
+        return connections
 
-    @classmethod
-    def _resolve_node_username(cls, username: str) -> str:
-        if not username or username in ("root", "default"):
-            return ""
-        return username
+    def _build_databases(self, database_type: str, flat: dict, where: str) -> dict:
+        """The connections, plus what das-cli needs to run the databases: images and nodes."""
+        databases = self._build_connections(database_type, flat, where)
 
-    @classmethod
-    def apply_profile_usernames(cls, nested_config: dict, profile_username: str) -> dict:
-        if not isinstance(nested_config, dict):
-            return nested_config
+        for name, database in databases.items():
+            database["image"] = self.IMAGES[name]
 
-        atomdb = nested_config.get("atomdb")
-        if isinstance(atomdb, dict):
-            cls._fill_empty_node_usernames(atomdb, profile_username)
+        for name, prefix in (("redis", "redis"), ("mongodb", "mongo")):
+            if name in databases:
+                databases[name]["cluster"] = flat.get(f"{prefix}_cluster", False)
+                databases[name]["nodes"] = self._build_nodes(flat, prefix, where)
 
-        return nested_config
+        if "mongodb" in databases:
+            databases["mongodb"]["cluster_secret_key"] = None
 
-    @classmethod
-    def _fill_empty_node_usernames(cls, atomdb: dict, profile_username: str) -> None:
-        atomdb_type = atomdb.get("type")
+        return databases
 
-        if atomdb_type == "redismongodb":
-            cls._fill_nodes_username(atomdb.get("redis"), profile_username)
-            cls._fill_nodes_username(atomdb.get("mongodb"), profile_username)
-        elif atomdb_type == "morkdb":
-            cls._fill_nodes_username(atomdb.get("mongodb"), profile_username)
-        elif atomdb_type == "adapterdb":
-            adapter = atomdb.get("adapterdb")
-            if isinstance(adapter, dict):
-                backend = adapter.get("atomdb_backend")
-                if isinstance(backend, dict):
-                    cls._fill_empty_node_usernames(backend, profile_username)
+    def _build_nodes(self, flat: dict, prefix: str, where: str) -> list[dict]:
+        field_name = f"{prefix}_nodes"
+        cluster_enabled = flat.get(f"{prefix}_cluster", False)
+        flat_nodes = flat.get(field_name)
 
-    @classmethod
-    def _fill_nodes_username(cls, database_section: dict, profile_username: str) -> None:
-        if not isinstance(database_section, dict):
-            return
-
-        for node in database_section.get("nodes") or []:
-            if not isinstance(node, dict):
-                continue
-            if not cls._resolve_node_username(node.get("username", "")):
-                node["username"] = profile_username or ""
-
-    def _build_nodes(
-        self,
-        flat_nodes: list | None,
-        *,
-        endpoint_host: str,
-        cluster_enabled: bool,
-        field_name: str,
-    ) -> list[dict]:
         if cluster_enabled and not isinstance(flat_nodes, list):
-            raise ValueError(f"{field_name} must be a list when cluster mode is enabled")
+            raise ValueError(f"{where}.{field_name} must be a list when cluster mode is enabled")
 
-        nodes = []
-        for entry in flat_nodes or []:
-            if not isinstance(entry, dict):
-                continue
-            nodes.append({
-                "context": entry.get("context", "default"),
-                "ip": entry.get("ip", ""),
-                "username": self._resolve_node_username(entry.get("username", "")) or self.profile_username,
-            })
-
+        nodes = [
+            {
+                "context": node.get("context", "default"),
+                "ip": node.get("ip", ""),
+                "username": self._node_username(node),
+            }
+            for node in flat_nodes or []
+            if isinstance(node, dict)
+        ]
         if nodes:
             return nodes
 
         if cluster_enabled:
-            raise ValueError(f"{field_name} cannot be empty when cluster mode is enabled")
+            raise ValueError(f"{where}.{field_name} cannot be empty when cluster mode is enabled")
 
         return [{
             "context": "default",
-            "ip": endpoint_host or "localhost",
+            "ip": flat[f"{prefix}_endpoint"] or "localhost",
             "username": self.profile_username,
         }]
 
-    def _build_redis_mongo(self, flat: dict, *, where: str = "atomdb") -> dict:
-        _require(flat, *self._REDIS_MONGO_FIELDS, label=where)
-
-        redis_host = flat["redis_endpoint"]
-        redis_port = flat["redis_port"]
-        mongo_host = flat["mongo_endpoint"]
-        mongo_port = flat["mongo_port"]
-        redis_cluster = flat.get("redis_cluster", False)
-        mongo_cluster = flat.get("mongo_cluster", False)
-
-        return {
-            "type": "redismongodb",
-            "redis": {
-                "image": self.REDIS_IMAGE,
-                "endpoint": self._endpoint(redis_host, redis_port),
-                "cluster": redis_cluster,
-                "nodes": self._build_nodes(
-                    flat.get("redis_nodes"),
-                    endpoint_host=redis_host,
-                    cluster_enabled=redis_cluster,
-                    field_name=f"{where}.redis_nodes",
-                ),
-            },
-            "mongodb": {
-                "image": self.MONGO_IMAGE,
-                "endpoint": self._endpoint(mongo_host, mongo_port),
-                "username": flat["mongo_username"],
-                "password": flat["mongo_password"],
-                "cluster": mongo_cluster,
-                "cluster_secret_key": None,
-                "nodes": self._build_nodes(
-                    flat.get("mongo_nodes"),
-                    endpoint_host=mongo_host,
-                    cluster_enabled=mongo_cluster,
-                    field_name=f"{where}.mongo_nodes",
-                ),
-            },
-        }
-
-    def _build_mork_mongo(self, flat: dict, *, where: str = "atomdb") -> dict:
-        _require(flat, *self._MORK_CONNECTION_FIELDS, *self._MONGO_CONNECTION_FIELDS, label=where)
-
-        mongo_host = flat["mongo_endpoint"]
-        mongo_port = flat["mongo_port"]
-        mongo_cluster = flat.get("mongo_cluster", False)
-
-        return {
-            "type": "morkdb",
-            "mongodb": {
-                "image": self.MONGO_IMAGE,
-                "endpoint": self._endpoint(mongo_host, mongo_port),
-                "username": flat["mongo_username"],
-                "password": flat["mongo_password"],
-                "cluster": mongo_cluster,
-                "cluster_secret_key": None,
-                "nodes": self._build_nodes(
-                    flat.get("mongo_nodes"),
-                    endpoint_host=mongo_host,
-                    cluster_enabled=mongo_cluster,
-                    field_name=f"{where}.mongo_nodes",
-                ),
-            },
-            "morkdb": {
-                "image": self.MORK_IMAGE,
-                "endpoint": self._endpoint(flat["mork_endpoint"], flat["mork_port"]),
-            },
-        }
-
-    def _build_inmemory_db(self, _flat: dict, *, where: str = "atomdb") -> dict:
-        return {"type": "inmemorydb"}
+    def _node_username(self, node: dict) -> str:
+        username = node.get("username")
+        return self.profile_username if username in (None, "", "root", "default") else username
 
     def _build_remote_db(self, flat: dict) -> dict:
         _require(flat, "remote_peers", label="atomdb")
@@ -233,136 +143,60 @@ class AtomDbBuilder:
         has_local_peer = False
 
         for index, peer in enumerate(remote_peers):
-            peer_where = f"atomdb.remote_peers[{index}]"
-            _require(peer, "uid", "type", "context", "local_persistence", label=peer_where)
+            where = f"atomdb.remote_peers[{index}]"
+            _require(peer, "uid", "type", "context", "local_persistence", label=where)
+            connections = self._build_connections(peer["type"], peer, where)
 
-            peer_type = peer["type"]
-            peer_config = {
+            if peer["type"] == "redismongodb" and self._is_local_peer(peer):
+                if has_local_peer:
+                    raise ValueError("RemoteDB supports only one local RedisMongo peer.")
+                has_local_peer = True
+                connections["redis"]["endpoint"] = f"127.0.0.1:{peer['redis_port']}"
+                connections["mongodb"]["endpoint"] = f"127.0.0.1:{peer['mongo_port']}"
+
+            peers.append({
                 "uid": peer["uid"],
-                "type": peer_type,
+                "type": peer["type"],
                 "context": peer["context"],
-            }
+                **connections,
+                "local_persistence": self._build_local_persistence(
+                    peer["local_persistence"],
+                    where=f"{where}.local_persistence",
+                    uid=f"{peer['uid']}-local",
+                ),
+            })
 
-            if peer_type == "redismongodb":
-                _require(peer, *self._REDIS_MONGO_FIELDS, label=peer_where)
-                redis_local = peer["redis_endpoint"] in LOCAL_HOSTS
-                mongo_local = peer["mongo_endpoint"] in LOCAL_HOSTS
-                if redis_local != mongo_local:
-                    raise ValueError("The local peer must use local endpoints for both databases.")
-                if redis_local:
-                    if has_local_peer:
-                        raise ValueError("RemoteDB supports only one local RedisMongo peer.")
-                    has_local_peer = True
-                peer_config["redis"] = {
-                    "endpoint": self._endpoint(
-                        "127.0.0.1" if redis_local else peer["redis_endpoint"], peer["redis_port"]
-                    ),
-                    "cluster": False,
-                }
-                peer_config["mongodb"] = {
-                    "endpoint": self._endpoint(
-                        "127.0.0.1" if mongo_local else peer["mongo_endpoint"], peer["mongo_port"]
-                    ),
-                    "username": peer["mongo_username"],
-                    "password": peer["mongo_password"],
-                }
+        return {"remote_peers": peers}
 
-            elif peer_type == "morkdb":
-                _require(peer, *self._MORK_CONNECTION_FIELDS, *self._MONGO_CONNECTION_FIELDS, label=peer_where)
-                peer_config["morkdb"] = {
-                    "endpoint": self._endpoint(peer["mork_endpoint"], peer["mork_port"]),
-                }
-                peer_config["mongodb"] = {
-                    "endpoint": self._endpoint(peer["mongo_endpoint"], peer["mongo_port"]),
-                    "username": peer["mongo_username"],
-                    "password": peer["mongo_password"],
-                }
-
-            elif peer_type == "inmemorydb":
-                # uid and context are already stored. This peer has no database section.
-                pass
-
-            else:
-                raise ValueError(f"Unsupported remote peer type at {peer_where}: {peer_type}")
-
-            peer_config["local_persistence"] = self._build_local_persistence(
-                peer["local_persistence"],
-                where=f"{peer_where}.local_persistence",
-                uid=f"{peer_config['uid']}-local",
-            )
-
-            peers.append(peer_config)
-
-        return {
-            "type": "remotedb",
-            "remote_peers": peers,
-        }
+    @staticmethod
+    def _is_local_peer(peer: dict) -> bool:
+        redis_local = peer["redis_endpoint"] in LOCAL_HOSTS
+        mongo_local = peer["mongo_endpoint"] in LOCAL_HOSTS
+        if redis_local != mongo_local:
+            raise ValueError("The local peer must use local endpoints for both databases.")
+        return redis_local
 
     def _build_local_persistence(self, flat: dict, *, where: str, uid: str) -> dict:
         _require(flat, "type", label=where)
+        if flat["type"] != "inmemorydb":
+            _require(flat, "context", label=where)
 
-        lp_type = flat["type"]
-        result = {"type": lp_type, "uid": flat.get("uid") or uid}
-
-        if lp_type == "inmemorydb":
-            if not _is_missing(flat, "context"):
-                result["context"] = flat["context"]
-            return result
-
-        if lp_type == "redismongodb":
-            _require(flat, "context", *self._REDIS_MONGO_FIELDS, label=where)
-            result["context"] = flat["context"]
-            result["redis"] = {
-                "endpoint": self._endpoint(flat["redis_endpoint"], flat["redis_port"]),
-                "cluster": False,
-            }
-            result["mongodb"] = {
-                "endpoint": self._endpoint(flat["mongo_endpoint"], flat["mongo_port"]),
-                "username": flat["mongo_username"],
-                "password": flat["mongo_password"],
-            }
-            return result
-
-        if lp_type == "morkdb":
-            _require(flat, "context", *self._MORK_CONNECTION_FIELDS, *self._MONGO_CONNECTION_FIELDS, label=where)
-            result["context"] = flat["context"]
-            result["morkdb"] = {
-                "endpoint": self._endpoint(flat["mork_endpoint"], flat["mork_port"]),
-            }
-            result["mongodb"] = {
-                "endpoint": self._endpoint(flat["mongo_endpoint"], flat["mongo_port"]),
-                "username": flat["mongo_username"],
-                "password": flat["mongo_password"],
-            }
-            return result
-
-        raise ValueError(f"Unsupported local_persistence type at {where}: {lp_type}")
-
-    def _build_backend_section(self, flat_backend: dict) -> dict:
-        _require(flat_backend, "type", label="atomdb.atomdb_backend")
-
-        backend_type = flat_backend["type"]
-        builders = {
-            "redismongodb": self._build_redis_mongo,
-            "morkdb": self._build_mork_mongo,
-            "inmemorydb": self._build_inmemory_db,
+        context = {} if _is_missing(flat, "context") else {"context": flat["context"]}
+        return {
+            "type": flat["type"],
+            "uid": flat.get("uid") or uid,
+            **context,
+            **self._build_connections(flat["type"], flat, where),
         }
-
-        builder = builders.get(backend_type)
-        if not builder:
-            raise ValueError(f"Unsupported atomdb_backend type: {backend_type}")
-
-        return builder(flat_backend, where="atomdb.atomdb_backend")
 
     def _build_adapter_db(self, flat: dict) -> dict:
         _require(flat, *self._ADAPTER_FIELDS, label="atomdb")
-
-        context_mapping_path = validate_context_mapping_path(flat["context_mapping_path"])
+        backend = flat["atomdb_backend"]
+        _require(backend, "type", label="atomdb.atomdb_backend")
 
         return {
-            "type": "adapterdb",
             "adapterdb": {
-                "endpoint": self._endpoint(flat["adapter_endpoint"], flat["adapter_port"]),
+                "endpoint": f"{flat['adapter_endpoint']}:{flat['adapter_port']}",
                 "type": flat["adapter_type"],
                 "database_credentials": {
                     "host": flat["db_host"],
@@ -371,14 +205,19 @@ class AtomDbBuilder:
                     "password": flat["db_password"],
                     "database": flat["db_name"],
                 },
-                "context_mapping_paths": [context_mapping_path],
+                "context_mapping_paths": [
+                    validate_context_mapping_path(flat["context_mapping_path"])
+                ],
                 "export_metta_on_mapping": {
                     "enabled": flat["export_metta_enabled"],
-                    "output_dir": flat.get("export_metta_output_dir", ""),
+                    "output_dir": flat["export_metta_output_dir"],
                 },
                 "persistence": {
                     "reuse_mongodb": flat["persistence_reuse_mongodb"],
                 },
-                "atomdb_backend": self._build_backend_section(flat["atomdb_backend"]),
+                "atomdb_backend": {
+                    "type": backend["type"],
+                    **self._build_databases(backend["type"], backend, "atomdb.atomdb_backend"),
+                },
             },
         }

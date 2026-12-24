@@ -3,45 +3,37 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState
 } from "react"
 import { getConfigDefaults } from "../../api/ConfigAPI"
 
 const ConfigContext = createContext(null)
 
+// AtomDB fields that no form edits. They stay the same when the database type changes.
+const ATOMDB_FIXED_FIELDS = ["atomdb_uid", "composite_type_enabled"]
+
 export function ConfigurationProvider({ children }) {
   const [config, setConfig] = useState({})
+  const [atomdbTemplates, setAtomdbTemplates] = useState({})
   const [configSeed, setConfigSeed] = useState(0)
 
-  const defaultsRef = useRef({})
-  const atomdbTemplatesRef = useRef({})
+  const applyLoadedConfiguration = useCallback((flat) => {
+    setConfig(flat)
+    setConfigSeed((seed) => seed + 1)
+  }, [])
+
+  const applyDefaults = useCallback((response) => {
+    setAtomdbTemplates(response.atomdb_templates || {})
+    applyLoadedConfiguration(response.content || {})
+  }, [applyLoadedConfiguration])
 
   useEffect(() => {
-    async function fetchDefaults() {
-      try {
-        const response = await getConfigDefaults()
-        defaultsRef.current = response.content || {}
-        atomdbTemplatesRef.current = response.atomdb_templates || {}
-        setConfig(defaultsRef.current)
-        setConfigSeed((seed) => seed + 1)
-      } catch (error) {
-        console.error(error)
-      }
-    }
+    getConfigDefaults().then(applyDefaults).catch(console.error)
+  }, [applyDefaults])
 
-    fetchDefaults()
-  }, [])
-
-  const getDefaults = useCallback(() => defaultsRef.current, [])
-
-  const getDefaultSection = useCallback((sectionKey) => {
-    return defaultsRef.current[sectionKey]
-  }, [])
-
-  const getAtomdbTemplate = useCallback((atomdbType) => {
-    return atomdbTemplatesRef.current[atomdbType]
-  }, [])
+  const resetConfiguration = useCallback(async () => {
+    applyDefaults(await getConfigDefaults({ factory: true }))
+  }, [applyDefaults])
 
   const updateField = useCallback((fieldName, value) => {
     setConfig((prev) => ({
@@ -50,19 +42,16 @@ export function ConfigurationProvider({ children }) {
     }))
   }, [])
 
-  const applyLoadedConfiguration = useCallback((flat) => {
-    defaultsRef.current = flat
-    setConfig(flat)
-    setConfigSeed((seed) => seed + 1)
-  }, [])
+  // The current AtomDB settings, or the defaults when another type is asked for.
+  const getAtomdbSection = (type) => {
+    const current = config.atomdb || {}
+    if (current.atomdb_type === type) {
+      return current
+    }
 
-  const resetConfiguration = useCallback(async () => {
-    const response = await getConfigDefaults({ factory: true })
-    defaultsRef.current = response.content || {}
-    atomdbTemplatesRef.current = response.atomdb_templates || {}
-    setConfig(defaultsRef.current)
-    setConfigSeed((seed) => seed + 1)
-  }, [])
+    const fixedFields = Object.entries(current).filter(([key]) => ATOMDB_FIXED_FIELDS.includes(key))
+    return { ...atomdbTemplates[type], ...Object.fromEntries(fixedFields), atomdb_type: type }
+  }
 
   return (
     <ConfigContext.Provider
@@ -70,9 +59,7 @@ export function ConfigurationProvider({ children }) {
         config,
         configSeed,
         updateField,
-        getDefaults,
-        getDefaultSection,
-        getAtomdbTemplate,
+        getAtomdbSection,
         applyLoadedConfiguration,
         resetConfiguration
       }}

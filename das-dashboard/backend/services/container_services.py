@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from shared.enums.action_types import ActionTypes
-from shared.internal.web_configuration import WebConfiguration
+from shared.internal.web_configuration import DATABASE_SERVICE, WebConfiguration
 from shared.internal.constants import CONFIG_PATH, LOCAL_HOSTS
 from shared.utils.das_cli_command import build_host_cli_command
 from shared.utils.das_cli_config import set_das_cli_config
@@ -22,6 +22,8 @@ class ContainerServices:
     _SKIP_ERROR_MARKERS = ("No such command",)
     _DB_COMMAND_TIMEOUT_SECONDS = 600.0
     _REMOTE_DATABASES = ("redis", "mongodb", "morkdb")
+    # Container labels and aliases that das-cli answers with the same database command.
+    _DATABASE_ALIASES = {"db", *_REMOTE_DATABASES}
 
     def __init__(self, web_config: WebConfiguration):
         self.web_config = web_config
@@ -29,16 +31,17 @@ class ContainerServices:
     def manage_container(
         self,
         action: ActionTypes,
-        container_name: str = None,
-        command: str = None,
+        service_command: str,
         host: str | None = None,
     ):
-        service_command = command or container_name
-        if service_command in {"db", "database", "mongodb", "redis", "morkdb"}:
+        if service_command in self._DATABASE_ALIASES:
+            service_command = DATABASE_SERVICE
+
+        if service_command == DATABASE_SERVICE:
             config = self.web_config.load_raw_configuration()
             if config.get("atomdb", {}).get("type") == "remotedb":
                 return self._manage_remote_atomdb(action, config, host)
-        resolved_host = host or self._resolve_service_host(service_command)
+        resolved_host = host or self.web_config.get_service_host(service_command)
         generated_command = self.build_das_cli_command(
             host=resolved_host,
             service_command=service_command,
@@ -52,8 +55,8 @@ class ContainerServices:
         config: dict,
         host: str | None,
     ):
-        self.web_config.load_config_dictionary(config)
-        peer_hosts = {entry["ip"] for entry in self.web_config.map_remote_hosts()}
+        self.web_config.load_service_hosts(config)
+        peer_hosts = set(self.web_config.remote_hosts())
         if host and self._is_remote(host):
             peer_hosts.add(host)
         ensure_docker_ssh_access(self.web_config, list(peer_hosts))
@@ -62,7 +65,7 @@ class ContainerServices:
         # machine runs one das-cli db command, which starts every peer through
         # its Docker context, the same command that works from the CLI.
         if host and self._is_remote(host):
-            command = self.build_das_cli_command(host, "db", action.value)
+            command = self.build_das_cli_command(host, DATABASE_SERVICE, action.value)
             return self.run_das_cli_command(
                 command,
                 timeout=self._DB_COMMAND_TIMEOUT_SECONDS,
@@ -71,7 +74,7 @@ class ContainerServices:
         if self._remote_nodes_missing_context(config):
             set_das_cli_config(CONFIG_PATH, web_config=self.web_config)
 
-        command = self.build_das_cli_command("localhost", "db", action.value)
+        command = self.build_das_cli_command("localhost", DATABASE_SERVICE, action.value)
         return self.run_das_cli_command(
             command,
             timeout=self._DB_COMMAND_TIMEOUT_SECONDS,
@@ -115,7 +118,7 @@ class ContainerServices:
 
         for service_command in ordered_services:
             try:
-                host = self._resolve_service_host(service_command)
+                host = self.web_config.get_service_host(service_command)
             except ConfigurationValueNotFoundError:
                 continue
 
@@ -257,10 +260,6 @@ class ContainerServices:
                 message=DEFAULT_CLI_ERROR_MESSAGE,
                 detail=str(e) or e.__class__.__name__,
             )
-
-    def _resolve_service_host(self, service_command: str) -> str:
-        service_config = self.web_config.get_service_config(service_command)
-        return service_config["host"]
 
     def _is_remote(self, host: str) -> bool:
         return host not in LOCAL_HOSTS

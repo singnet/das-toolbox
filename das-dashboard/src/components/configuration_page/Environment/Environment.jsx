@@ -1,27 +1,19 @@
-import { Box, TextField, Typography } from "@mui/material"
-import { useRef } from "react"
+import { Box, Typography } from "@mui/material"
 import { useConfig } from "../../global_providers/ConfigurationProvider"
 import { useToast } from "../../global_providers/ToastProvider"
-import { splitEndpoint, parsePortValue } from "../configFormUtils"
+import { SaveButton } from "../Agents/Agents.styled"
+import { ConfigTextField } from "../ConfigFields"
+import { splitEndpoint, useDraft } from "../configFormUtils"
 import { ConfigForm } from "../ConfigForm"
 import { portField } from "../formValidation"
-import { SaveButton } from "../Agents/Agents.styled"
 
 export function EnvironmentForm() {
-  const { updateField, getDefaultSection } = useConfig()
+  const { config, updateField } = useConfig()
   const { showToast } = useToast()
-
-  const envDefaults = getDefaultSection("environment") || {}
-  const jupyter = splitEndpoint(envDefaults.jupyter_endpoint, "localhost", 40019)
-
-  const form = useRef({
-    jupyter_port: jupyter.port
-  })
+  const [jupyter, setField] = useDraft(() => splitEndpoint(config.environment?.jupyter_endpoint))
 
   const handleSave = () => {
-    updateField("environment", {
-      jupyter_endpoint: `${jupyter.host}:${form.current.jupyter_port}`
-    })
+    updateField("environment", { jupyter_endpoint: `${jupyter.host}:${jupyter.port}` })
     showToast({ message: "Environment settings applied", severity: "success" })
   }
 
@@ -30,15 +22,12 @@ export function EnvironmentForm() {
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <Typography variant="h6">Environment Configuration</Typography>
 
-        <TextField
+        <ConfigTextField
+          values={jupyter}
+          onChange={setField}
+          name="port"
           label="Jupyter Notebook Port"
           type="number"
-          size="small"
-          required
-          defaultValue={form.current.jupyter_port}
-          onChange={(e) => {
-            form.current.jupyter_port = parsePortValue(e.target.value)
-          }}
           {...portField}
         />
 
