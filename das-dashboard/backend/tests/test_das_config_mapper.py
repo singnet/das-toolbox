@@ -4,7 +4,7 @@ from shared.mappers.nested_config_mapper import NestedConfigMapper
 from shared.utils.flat_config_utils import merge_flat_config
 
 
-def test_dashboard_config_matches_das_1_2_0_schema_and_vault_contract():
+def test_dashboard_config_matches_das_1_2_1_schema_and_vault_contract():
     flat_config = merge_flat_config({})
     flat_config["agents.link_creation"].update(
         {
@@ -18,7 +18,7 @@ def test_dashboard_config_matches_das_1_2_0_schema_and_vault_contract():
     config = ConfigMapper.build_config(flat_config)
 
     assert config["atomdb"]["uid"] == "local"
-    assert config["agents"]["schema_version"] == "1.2.0"
+    assert config["agents"]["schema_version"] == "1.2.1"
     assert config["agents"]["base_proxy"] == {"params": {"orchestration_schema": 0}}
     assert config["vault"] == CONSTANTS["vault"]
     assert set(config["agents"]["base_query"]["params"]) == {
@@ -34,10 +34,6 @@ def test_dashboard_config_matches_das_1_2_0_schema_and_vault_contract():
         "public_key_tokens",
     }
     assert set(config["agents"]["link_creation"]["params"]) == {
-        "unique_assignment_flag",
-        "positive_importance_flag",
-        "disregard_importance_flag",
-        "unique_value_flag",
         "max_successful_creation_per_round",
         "max_unproductive_visits_per_round",
         "max_visit_attempts_per_round",

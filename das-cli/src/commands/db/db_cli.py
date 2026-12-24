@@ -189,7 +189,7 @@ class DbRestart(Command):
 class DbCli(CommandGroup):
     name = "database"
 
-    aliases = ["db"]
+    aliases = ["db", "mongodb", "morkdb", "redis"]
 
     short_help = SHORT_HELP_DB_CLI
 

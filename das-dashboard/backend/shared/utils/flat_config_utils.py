@@ -1,39 +1,24 @@
 from copy import deepcopy
 
-from shared.internal.configuration_constants import CONSTANTS, FLAT_SECTION_ORDER
+from shared.internal.configuration_constants import (
+    ATOMDB_TEMPLATES,
+    CONSTANTS,
+    FLAT_SECTION_ORDER,
+)
 
 
-def _merge_section(current_value, default_value):
-
-    if isinstance(default_value, dict):
-        current_dict = current_value if isinstance(current_value, dict) else {}
-        merged = {}
-        
-        for key, default_item in default_value.items():
-            current_item = current_dict.get(key)
-            if current_item is not None:
-                merged[key] = _merge_section(current_item, default_item)
-            else:
-                merged[key] = deepcopy(default_item)
-
-        for key, current_item in current_dict.items():
-            if key not in merged:
-                merged[key] = deepcopy(current_item)
-        return merged
-
-    if current_value is not None:
-        return deepcopy(current_value)
-
-    return deepcopy(default_value)
-
-
-def merge_flat_config(current: dict | None, defaults: dict | None = None) -> dict:
-    """Fill missing flat sections and keys from *defaults* (saved config or CONSTANTS)."""
-    current = current or {}
-    defaults = defaults or CONSTANTS
-
+def merge_flat_config(current: dict | None) -> dict:
+    """Fill missing flat sections and keys with the defaults."""
     merged: dict = {}
+
     for key in FLAT_SECTION_ORDER:
-        merged[key] = _merge_section(current.get(key), defaults[key])
+        section = (current or {}).get(key) or {}
+        supplied = {name: value for name, value in section.items() if value is not None}
+
+        defaults = CONSTANTS[key]
+        if key == "atomdb":
+            defaults = ATOMDB_TEMPLATES.get(supplied.get("atomdb_type"), defaults)
+
+        merged[key] = deepcopy({**defaults, **supplied})
 
     return merged

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from shared.enums.action_types import ActionTypes
+from shared.internal.web_configuration import DATABASE_SERVICE
 from services_init import CONTAINER_SERVICES
 
 router = APIRouter(prefix="/services", tags=["Orchestration & Services"])
@@ -46,8 +47,7 @@ def stop_orchestration(services: list[str]):
 def start_databases(host: str | None = None):
 
     result = CONTAINER_SERVICES.manage_container(
-        container_name=None,
-        command="db",
+        service_command=DATABASE_SERVICE,
         action=ActionTypes.START,
         host=host,
     )
@@ -65,8 +65,7 @@ def start_databases(host: str | None = None):
 def stop_databases(host: str | None = None):
 
     result = CONTAINER_SERVICES.manage_container(
-        container_name=None,
-        command="db",
+        service_command=DATABASE_SERVICE,
         action=ActionTypes.STOP,
         host=host,
     )
@@ -80,10 +79,11 @@ def stop_databases(host: str | None = None):
     )
 
 @router.post("/{service_command}/start")
-def start_service(service_command: str):
+def start_service(service_command: str, host: str | None = None):
 
     result = CONTAINER_SERVICES.manage_container(
-        container_name=service_command,
+        service_command=service_command,
+        host=host,
         action=ActionTypes.START,
     )
 
@@ -96,10 +96,11 @@ def start_service(service_command: str):
     )
 
 @router.post("/{service_command}/stop")
-def stop_service(service_command: str):
+def stop_service(service_command: str, host: str | None = None):
     
     result = CONTAINER_SERVICES.manage_container(
-        container_name=service_command,
+        service_command=service_command,
+        host=host,
         action=ActionTypes.STOP,
     )
 
@@ -112,9 +113,10 @@ def stop_service(service_command: str):
     )
 
 @router.post("/{service_command}/restart")
-def restart_service(service_command: str):
+def restart_service(service_command: str, host: str | None = None):
     result = CONTAINER_SERVICES.manage_container(
-        container_name=service_command,
+        service_command=service_command,
+        host=host,
         action=ActionTypes.RESTART,
     )
     return JSONResponse(

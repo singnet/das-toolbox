@@ -4,13 +4,6 @@ from typing import Any, Dict
 from common.config.defaults import get_default_config_dict
 from common.settings import Settings
 
-from .config_sections.agents import agents_config_section
-from .config_sections.atomdb import atomdb_config_section
-from .config_sections.jupyter import jupyter_notebook_section
-from .config_sections.loaders import loaders_config_section
-from .config_sections.savefile import savefile_path_section
-from .config_sections.vault import vault_section
-
 
 class ConfigProvider(ABC):
     def __init__(self, settings: Settings):
@@ -54,40 +47,6 @@ class ConfigProvider(ABC):
                 continue
             else:
                 self._settings.set(default_key, default_value_or_func)
-
-
-class InteractiveConfigProvider(ConfigProvider):
-    def __init__(
-        self,
-        settings: Settings,
-    ):
-        super().__init__(settings)
-        self._settings = settings
-
-    def setup_settings(self) -> Dict[str, Any]:
-        config_steps = [
-            atomdb_config_section,
-            agents_config_section,
-            jupyter_notebook_section,
-            vault_section,
-            loaders_config_section,
-        ]
-
-        config: Dict[str, Any] = {}
-
-        save_file_path, overwrite_file = savefile_path_section()
-
-        if overwrite_file:
-            self._settings.enable_overwrite_mode()
-
-        config.update({"file_path": save_file_path})
-
-        for config_step in config_steps:
-            config.update(config_step(settings=self._settings))
-
-        final_config = {**self._get_current_or_default_config(), **config}
-
-        return final_config
 
 
 class NonInteractiveConfigProvider(ConfigProvider):

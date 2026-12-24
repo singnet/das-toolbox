@@ -41,7 +41,7 @@ class MongoDbContainerManagerFactory:
             container_name,
             options={
                 "service_name": "MongoDB",
-                "service_command_label": "db",
+                "service_command_label": "mongodb",
                 "mongodb_endpoint": mongodb_endpoint,
                 "mongodb_port": mongodb_port,
                 "mongodb_username": mongodb_username,

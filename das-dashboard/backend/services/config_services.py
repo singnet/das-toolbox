@@ -4,14 +4,13 @@ from io import BytesIO
 
 from fastapi.concurrency import run_in_threadpool
 
-from shared.dtos.configuration_entries_dto import ConfigurationEntriesDto
-from shared.internal.configuration_constants import ATOMDB_TEMPLATES, CONSTANTS
+from shared.internal.configuration_constants import ATOMDB_TEMPLATES
 from shared.internal.constants import CONFIG_PATH, REMOTE_CONFIG_PATH
 from shared.internal.web_configuration import WebConfiguration
 from shared.mappers.das_config_mapper import ConfigMapper
 from shared.mappers.nested_config_mapper import NestedConfigMapper
-from shared.builders.atom_db_builder import AtomDbBuilder
 from shared.exceptions.custom_exceptions import ConfigurationFileLoadError, RemoteSshTransferError
+from shared.utils.adapter_context_mapping import save_context_mapping_content
 from shared.utils.das_cli_config import set_das_cli_config
 from shared.utils.flat_config_utils import merge_flat_config
 from shared.utils.remote_scp import RemoteScpService
@@ -23,19 +22,15 @@ class ConfigServices:
         self.web_config = web_config
         self.remote_scp = RemoteScpService(web_config)
 
-    async def save_config(self, configuration_entries: ConfigurationEntriesDto) -> dict:
-        flat = merge_flat_config(
-            configuration_entries.model_dump(by_alias=True, exclude_none=True),
-            CONSTANTS,
-        )
+    async def save_config(self, flat_config: dict) -> dict:
+        flat = merge_flat_config(flat_config)
         await run_in_threadpool(self.web_config.load_user_profile)
         profile_username = self.web_config.user_profile.get("profile_username") or ""
         nested_config = ConfigMapper.build_config(flat, profile_username=profile_username)
-        AtomDbBuilder.apply_profile_usernames(nested_config, profile_username)
 
         await run_in_threadpool(self._persist_config, nested_config)
         await run_in_threadpool(
-            lambda: self.web_config.load_config_dictionary(nested_config)
+            lambda: self.web_config.load_service_hosts(nested_config)
         )
         await run_in_threadpool(
             set_das_cli_config,
@@ -63,8 +58,7 @@ class ConfigServices:
     async def _propagate_config_to_remotes(self, nested_config: dict) -> list[str]:
         remote_hosts: list[str] = []
 
-        for target in self.web_config.map_remote_hosts():
-            ip = target["ip"]
+        for ip in self.web_config.remote_hosts():
             remote_path = await run_in_threadpool(
                 self._scp_config_sync,
                 ip,
@@ -111,9 +105,9 @@ class ConfigServices:
         self.web_config._validate_nested_config(nested_config)
 
         await run_in_threadpool(self._persist_config, nested_config)
-        flat = merge_flat_config(NestedConfigMapper.to_flat(nested_config), CONSTANTS)
+        flat = merge_flat_config(NestedConfigMapper.to_flat(nested_config))
         await run_in_threadpool(
-            lambda: self.web_config.load_config_dictionary(nested_config)
+            lambda: self.web_config.load_service_hosts(nested_config)
         )
         await run_in_threadpool(
             set_das_cli_config,
@@ -124,12 +118,9 @@ class ConfigServices:
         return flat
 
     def get_config_defaults(self, *, factory: bool = False) -> dict:
-        if factory:
-            return self._factory_defaults_response()
+        flat = merge_flat_config({})
 
-        flat = merge_flat_config({}, CONSTANTS)
-
-        if os.path.exists(CONFIG_PATH):
+        if not factory and os.path.exists(CONFIG_PATH):
             try:
                 with open(CONFIG_PATH, "r", encoding="utf-8") as config_file:
                     nested = json.load(config_file)
@@ -138,17 +129,12 @@ class ConfigServices:
                     nested = nested[0]
 
                 if isinstance(nested, dict):
-                    saved_flat = NestedConfigMapper.to_flat(nested)
-                    flat = merge_flat_config(saved_flat, CONSTANTS)
+                    flat = merge_flat_config(NestedConfigMapper.to_flat(nested))
             except (OSError, json.JSONDecodeError, TypeError, ValueError, IndexError) as error:
                 raise ConfigurationFileLoadError(
                     f"Could not load saved configuration defaults: {error}"
                 ) from error
 
-        return self._defaults_response(flat)
-
-    def _factory_defaults_response(self) -> dict:
-        flat = merge_flat_config({}, CONSTANTS)
         return self._defaults_response(flat)
 
     def _defaults_response(self, flat: dict) -> dict:

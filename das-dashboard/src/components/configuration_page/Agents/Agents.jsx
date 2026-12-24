@@ -1,19 +1,11 @@
-import { AGENT_GROUPS } from "./agentRegistry"
+import { AgentPanel } from "./AgentPanel"
+import { AGENT_GROUPS, getAgentByKey } from "./agentRegistry"
 import {
   AgentsLayout,
   AgentNav,
   AgentNavGroupLabel,
   AgentNavItem
 } from "./Agents.styled"
-
-import QueryAgentPanel from "./QueryAgent"
-import ContextBrokerPanel from "./ContextBroker"
-import EvolutionAgentPanel from "./EvolutionAgent"
-import LinkCreationAgentPanel from "./LinkCreation"
-import CommandRouterPanel from "./CommandRouter"
-import AttentionBrokerPanel from "./AttentionBroker"
-import AtomDbBrokerPanel from "./AtomDbBroker"
-import BaseParametersPanel from "./BaseParams"
 
 export function AgentsForm({ activeAgent, onAgentChange }) {
   const selectedAgent = activeAgent || "query"
@@ -37,14 +29,7 @@ export function AgentsForm({ activeAgent, onAgentChange }) {
         ))}
       </AgentNav>
 
-      {selectedAgent === "query" && <QueryAgentPanel />}
-      {selectedAgent === "context" && <ContextBrokerPanel />}
-      {selectedAgent === "evolution" && <EvolutionAgentPanel />}
-      {selectedAgent === "link_creation" && <LinkCreationAgentPanel />}
-      {selectedAgent === "command_router" && <CommandRouterPanel />}
-      {selectedAgent === "attention" && <AttentionBrokerPanel />}
-      {selectedAgent === "atomdb" && <AtomDbBrokerPanel />}
-      {selectedAgent === "base_query" && <BaseParametersPanel />}
+      <AgentPanel key={selectedAgent} agent={getAgentByKey(selectedAgent)} />
     </AgentsLayout>
   )
 }

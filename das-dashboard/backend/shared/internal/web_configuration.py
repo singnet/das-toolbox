@@ -12,10 +12,13 @@ from shared.internal.constants import (
     LOCAL_DASHBOARD_HOST,
 )
 
+# das-cli runs every database of the AtomDB through this one command.
+DATABASE_SERVICE = "database"
+
 # Agent section keys mapped to das-cli service command names.
 AGENT_SERVICE_COMMANDS = {
     "attention": "attention-broker",
-    "query": "query-engine",
+    "query": "query-agent",
     "link_creation": "link-creation-agent",
     "evolution": "evolution-agent",
     "context": "context-broker",
@@ -23,11 +26,43 @@ AGENT_SERVICE_COMMANDS = {
     "command_router": "command-router",
 }
 
+DATABASES_BY_TYPE = {
+    "redismongodb": ("mongodb", "redis"),
+    "morkdb": ("mongodb", "morkdb"),
+}
+
+
+def _endpoint_host(section: dict | None) -> str:
+    return str((section or {}).get("endpoint") or "").partition(":")[0].strip()
+
+
+def _database_hosts(atomdb: dict | None) -> list[str]:
+    """Every machine with a database of this AtomDB, including peers and backends."""
+    atomdb = atomdb or {}
+    hosts = []
+
+    for name in DATABASES_BY_TYPE.get(atomdb.get("type"), ()):
+        database = atomdb.get(name) or {}
+        hosts.append(_endpoint_host(database))
+        if database.get("cluster"):
+            hosts.extend((node.get("ip") or "").strip() for node in database.get("nodes") or [])
+
+    if atomdb.get("type") == "adapterdb":
+        hosts.extend(_database_hosts((atomdb.get("adapterdb") or {}).get("atomdb_backend")))
+
+    if atomdb.get("type") == "remotedb":
+        for peer in atomdb.get("remote_peers") or []:
+            hosts.extend(_database_hosts(peer))
+            hosts.extend(_database_hosts(peer.get("local_persistence")))
+
+    return hosts
+
 
 class WebConfiguration:
 
     _instance = None
-    config_dictionary: dict[str, dict] = {}
+    # das-cli service command -> machines it runs on.
+    service_hosts: dict[str, list[str]] = {}
     user_profile: dict[str, str] = {}
 
     def __new__(cls):
@@ -46,38 +81,15 @@ class WebConfiguration:
         except (OSError, json.JSONDecodeError):
             self.user_profile = {}
 
-    def load_config_dictionary(self, config: dict | None = None, *, required: bool = True) -> None:
-        
-        if config is not None:
-            self._validate_nested_config(config)
-            self.config_dictionary = self._build_service_map(config)
-            return
+    def load_service_hosts(self, config: dict | None = None, *, required: bool = True) -> None:
+        if config is None:
+            if not required and not os.path.exists(CONFIG_PATH):
+                self.service_hosts = {}
+                return
+            config = self.load_raw_configuration()
 
-        if not os.path.exists(CONFIG_PATH):
-            if required:
-                raise ConfigurationFileLoadError(f"Configuration file not found: {CONFIG_PATH}")
-            self.config_dictionary = {}
-            return
-
-        try:
-            with open(CONFIG_PATH, "r") as config_file:
-                loaded = json.load(config_file)
-        except json.JSONDecodeError as error:
-            raise ConfigurationFileLoadError(
-                f"Invalid JSON in configuration file: {error}"
-            ) from error
-        except OSError as error:
-            raise ConfigurationFileLoadError(
-                f"Could not read configuration file: {error}"
-            ) from error
-
-        if isinstance(loaded, list):
-            if not loaded:
-                raise ConfigurationFileLoadError("Configuration file is empty.")
-            loaded = loaded[0]
-
-        self._validate_nested_config(loaded)
-        self.config_dictionary = self._build_service_map(loaded)
+        self._validate_nested_config(config)
+        self.service_hosts = self._map_service_hosts(config)
 
     def load_raw_configuration(self) -> dict:
         if not os.path.exists(CONFIG_PATH):
@@ -103,42 +115,28 @@ class WebConfiguration:
         self._validate_nested_config(loaded)
         return loaded
 
-    def get_service_config(self, service_key: str, *, required: bool = True) -> dict | None:
-        service = self.config_dictionary.get(service_key)
-        if not service or not service.get("host"):
-            if required:
-                raise ConfigurationValueNotFoundError(service_key)
-            return None
-        return service
+    def get_service_host(self, service_command: str) -> str:
+        hosts = self.service_hosts.get(service_command)
+        if not hosts:
+            raise ConfigurationValueNotFoundError(service_command)
+        return hosts[0]
 
-    def require_config_dictionary(self) -> dict[str, dict]:
-        if not self.config_dictionary:
+    def require_service_hosts(self) -> dict[str, list[str]]:
+        if not self.service_hosts:
             raise ConfigurationFileLoadError("Configuration has not been loaded.")
-        return self.config_dictionary
+        return self.service_hosts
 
-    def map_remote_hosts(self) -> list[dict]:
-        """ Maps only remote hosts present in the configuration file. Ignores completely any ['localhost', '0.0.0.0', '127.0.0.1'] entries. """
-
-        _, remote_by_host = self._group_services_by_host(self.require_config_dictionary())
-
-        return [
-            {"ip": host, "labels": [service_key for service_key, _ in entries]}
-            for host, entries in sorted(remote_by_host.items(), key=lambda item: item[0])
-        ]
+    def remote_hosts(self) -> list[str]:
+        """Machines named in the configuration, except this one."""
+        return sorted(self._all_hosts() - LOCAL_HOSTS)
 
     def map_dashboard_hosts(self) -> list[dict]:
-        """Maps host IPs present on the configuration file."""
+        """Every machine named in the configuration, with this one first."""
+        local = [LOCAL_DASHBOARD_HOST] if self._all_hosts() & LOCAL_HOSTS else []
+        return [{"ip": host} for host in [*local, *self.remote_hosts()]]
 
-        local_entries, remote_by_host = self._group_services_by_host(
-            self.require_config_dictionary()
-        )
-
-        dashboard_hosts = [{"ip": host} for host in sorted(remote_by_host.keys())]
-
-        if local_entries:
-            dashboard_hosts.insert(0, {"ip": LOCAL_DASHBOARD_HOST})
-
-        return dashboard_hosts
+    def _all_hosts(self) -> set[str]:
+        return {host for hosts in self.require_service_hosts().values() for host in hosts}
 
     @staticmethod
     def _validate_nested_config(config) -> None:
@@ -150,179 +148,20 @@ class WebConfiguration:
                 "Configuration must include 'atomdb' and 'agents' sections."
             )
 
-    @classmethod
-    def _build_service_map(cls, config_file: dict) -> dict[str, dict]:
-        services: dict[str, dict] = {}
-
-        atomdb = config_file.get("atomdb") or {}
-        cls._map_atomdb_section(services, atomdb)
-
-        agents = config_file.get("agents") or {}
-        for agent_key, command_name in AGENT_SERVICE_COMMANDS.items():
-            section = agents.get(agent_key)
-            if not isinstance(section, dict):
-                continue
-
-            cls._register_endpoint(services, command_name, section.get("endpoint"))
-
-        return services
-
     @staticmethod
-    def _group_services_by_host(
-        services: dict[str, dict],
-    ) -> tuple[list[tuple[str, dict]], dict[str, list[tuple[str, dict]]]]:
-        local_entries: list[tuple[str, dict]] = []
-        remote_by_host: dict[str, list[tuple[str, dict]]] = {}
+    def _map_service_hosts(config: dict) -> dict[str, list[str]]:
+        atomdb = config.get("atomdb") or {}
+        agents = config.get("agents") or {}
 
-        for service_key, service in services.items():
-            host = service.get("host", "")
-            if not host:
-                continue
-
-            entry = (service_key, service)
-            if host in LOCAL_HOSTS:
-                local_entries.append(entry)
-                continue
-
-            remote_by_host.setdefault(host, []).append(entry)
-
-        return local_entries, remote_by_host
-
-    @staticmethod
-    def _register_endpoint(services: dict, name: str, endpoint: str | None) -> None:
-        if not endpoint or not isinstance(endpoint, str):
-            return
-
-        host, _, port = endpoint.partition(":")
-        if not host:
-            return
-
-        try:
-            port_num = int(port) if port else 0
-        except ValueError:
-            port_num = 0
-
-        services[name] = {
-            "host": host,
-            "port": port_num,
+        service_hosts = {
+            DATABASE_SERVICE: _database_hosts(atomdb),
+            "database-adapter": [_endpoint_host(atomdb.get("adapterdb"))]
+            if atomdb.get("type") == "adapterdb"
+            else [],
         }
+        for agent_key, service_command in AGENT_SERVICE_COMMANDS.items():
+            service_hosts[service_command] = [_endpoint_host(agents.get(agent_key))]
 
-    @classmethod
-    def _register_cluster_nodes(
-        cls,
-        services: dict,
-        nodes: list | None,
-        *,
-        prefix: str,
-        enabled: bool = False,
-    ) -> None:
-        if not enabled or not isinstance(nodes, list):
-            return
-
-        for index, node in enumerate(nodes):
-            if not isinstance(node, dict):
-                continue
-
-            ip = (node.get("ip") or "").strip()
-            if ip:
-                cls._register_endpoint(services, f"{prefix}-node-{index}", f"{ip}:0")
-
-    @classmethod
-    def _map_redis_mongo(cls, services: dict, section: dict, *, db_name: str = "db") -> None:
-        redis = section.get("redis") or {}
-        mongo = section.get("mongodb") or {}
-
-        cls._register_endpoint(services, db_name, mongo.get("endpoint"))
-        cls._register_endpoint(services, "redis", redis.get("endpoint"))
-        cls._register_cluster_nodes(
-            services,
-            redis.get("nodes"),
-            prefix=f"{db_name}-redis",
-            enabled=bool(redis.get("cluster")),
-        )
-        cls._register_cluster_nodes(
-            services,
-            mongo.get("nodes"),
-            prefix=f"{db_name}-mongo",
-            enabled=bool(mongo.get("cluster")),
-        )
-
-    @classmethod
-    def _map_mork_mongo(cls, services: dict, section: dict, *, db_name: str = "db") -> None:
-        mongo = section.get("mongodb") or {}
-        mork = section.get("morkdb") or {}
-
-        cls._register_endpoint(services, db_name, mongo.get("endpoint"))
-        cls._register_endpoint(services, "morkdb", mork.get("endpoint"))
-        cls._register_cluster_nodes(
-            services,
-            mongo.get("nodes"),
-            prefix=f"{db_name}-mongo",
-            enabled=bool(mongo.get("cluster")),
-        )
-
-    @classmethod
-    def _map_remote_peer(cls, services: dict, peer: dict, index: int) -> None:
-        uid = peer.get("uid") or f"peer-{index}"
-        prefix = f"remote-{uid}"
-        peer_type = peer.get("type")
-
-        if peer_type == "redismongodb":
-            cls._register_endpoint(
-                services,
-                f"{prefix}-redis",
-                (peer.get("redis") or {}).get("endpoint"),
-            )
-            cls._register_endpoint(
-                services,
-                f"{prefix}-mongodb",
-                (peer.get("mongodb") or {}).get("endpoint"),
-            )
-        elif peer_type == "morkdb":
-            cls._register_endpoint(
-                services,
-                f"{prefix}-morkdb",
-                (peer.get("morkdb") or {}).get("endpoint"),
-            )
-            cls._register_endpoint(
-                services,
-                f"{prefix}-mongodb",
-                (peer.get("mongodb") or {}).get("endpoint"),
-            )
-
-        local_persistence = peer.get("local_persistence") or {}
-        cls._map_atomdb_section(
-            services,
-            local_persistence,
-            db_name=f"{prefix}-local-db",
-        )
-
-    @classmethod
-    def _map_atomdb_section(cls, services: dict, atomdb: dict, *, db_name: str = "db") -> None:
-        if not isinstance(atomdb, dict):
-            return
-
-        atomdb_type = atomdb.get("type")
-
-        if atomdb_type == "redismongodb":
-            cls._map_redis_mongo(services, atomdb, db_name=db_name)
-            return
-
-        if atomdb_type == "morkdb":
-            cls._map_mork_mongo(services, atomdb, db_name=db_name)
-            return
-
-        if atomdb_type == "adapterdb":
-            adapterdb = atomdb.get("adapterdb") or {}
-            cls._register_endpoint(services, "adapterdb", adapterdb.get("endpoint"))
-            cls._map_atomdb_section(
-                services,
-                adapterdb.get("atomdb_backend") or {},
-                db_name="adapter-backend",
-            )
-            return
-
-        if atomdb_type == "remotedb":
-            for index, peer in enumerate(atomdb.get("remote_peers") or []):
-                if isinstance(peer, dict):
-                    cls._map_remote_peer(services, peer, index)
+        # Without repeated hosts, and without the services that have none.
+        unique = {name: [*dict.fromkeys(filter(None, hosts))] for name, hosts in service_hosts.items()}
+        return {name: hosts for name, hosts in unique.items() if hosts}

@@ -1,6 +1,6 @@
 ORCHESTRATION_ORDER = (
     "attention-broker",
-    "query-engine",
+    "query-agent",
     "atomdb-broker",
     "command-router",
     "context-broker",

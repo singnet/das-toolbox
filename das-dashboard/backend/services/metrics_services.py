@@ -34,7 +34,7 @@ class MetricsServices:
         self.job_control = BackgroundServicesControl()
 
     def _remote_host_ips(self) -> list[str]:
-        if not self.web_config.config_dictionary:
+        if not self.web_config.service_hosts:
             return []
 
         return [

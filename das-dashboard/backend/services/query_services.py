@@ -176,8 +176,7 @@ class QueryServices:
 
     def _find_command_router_http_url(self) -> str:
         HTTP_PROXY_PORT = 40009
-        router = self.web_config.get_service_config("command-router")
-        router_host = router["host"]
+        router_host = self.web_config.get_service_host("command-router")
         connect_host = "localhost" if router_host in LOCAL_HOSTS else router_host
         return f"{connect_host}:{HTTP_PROXY_PORT}"
 

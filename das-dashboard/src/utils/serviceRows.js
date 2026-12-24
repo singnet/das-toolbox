@@ -1,6 +1,6 @@
 export function isAtomDbService(service) {
   const label = String(service?.service_command_label ?? "").toLowerCase();
-  if (["db", "database-adapter", "database", "redis", "morkdb", "adapterdb"].includes(label)) {
+  if (["db", "database-adapter", "database", "mongodb", "redis", "morkdb", "adapterdb"].includes(label)) {
     return true;
   }
 

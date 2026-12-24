@@ -1,64 +1,55 @@
-import { TextField, MenuItem } from "@mui/material"
-import { useState } from "react"
-import { RedisMongoOptions } from "./RedisMongo/RedisMongo"
-import { MorkMongoOptions } from "./MorkMongo/MorkMongo"
-import { InMemoryOptions } from "./InMemory/InMemory"
-import { RemoteDBOptions } from "./RemoteDB/RemoteDB"
 import { useConfig } from "../../global_providers/ConfigurationProvider"
-import { AtomDBConnectionForm, AtomDBFormBox } from "./AtomDBStyled"
-import { AdapterDBOptions } from "./AdapterDB/AdapterDB"
+import { useToast } from "../../global_providers/ToastProvider"
+import { SaveButton } from "../Agents/Agents.styled"
+import { ConfigSelect } from "../ConfigFields"
+import { DATABASE_LABELS, useDraft } from "../configFormUtils"
+import { ConfigForm } from "../ConfigForm"
+import { AdapterDBFields } from "./AdapterDB/AdapterDB"
+import { ActionButtonContainer, AtomDBConnectionForm, AtomDBFormBox } from "./AtomDBStyled"
+import { DatabaseFields } from "./DatabaseFields"
+import { RemoteDBFields } from "./RemoteDB/RemoteDB"
+
+const ATOMDB_TYPES = {
+  ...DATABASE_LABELS,
+  remotedb: "Remote DB (Multi-Peer)",
+  adapterdb: "AdapterDB"
+}
 
 export default function AtomDBForm() {
-  const { getDefaultSection } = useConfig()
-  const [type, setType] = useState(
-    () => getDefaultSection("atomdb")?.atomdb_type || "redismongodb"
-  )
+  const { config, updateField, getAtomdbSection } = useConfig()
+  const { showToast } = useToast()
+  const [draft, setField, setDraft] = useDraft(() => config.atomdb || {})
+  const type = draft.atomdb_type
+
+  const handleSave = () => {
+    updateField("atomdb", draft)
+    showToast({ message: "AtomDB settings applied", severity: "success" })
+  }
 
   return (
     <AtomDBFormBox>
-      <TextField
-        select
-        fullWidth
+      <ConfigSelect
+        name="atomdb_type"
         label="Database Type"
-        value={type}
-        onChange={(e) => setType(e.target.value)}
-      >
-        <MenuItem value="redismongodb">Redis + MongoDB</MenuItem>
-        <MenuItem value="morkdb">Mork + MongoDB</MenuItem>
-        <MenuItem value="inmemorydb">In Memory</MenuItem>
-        <MenuItem value="remotedb">Remote DB (Multi-Peer)</MenuItem>
-        <MenuItem value="adapterdb">AdapterDB</MenuItem>
-      </TextField>
+        size="medium"
+        options={ATOMDB_TYPES}
+        values={draft}
+        onChange={(_, nextType) => setDraft(getAtomdbSection(nextType))}
+      />
 
-      {type === "redismongodb" && (
-        <AtomDBConnectionForm>
-          <RedisMongoOptions />
-        </AtomDBConnectionForm>
-      )}
+      <AtomDBConnectionForm key={type}>
+        <ConfigForm onSubmit={handleSave}>
+          <DatabaseFields type={type} values={draft} onChange={setField} withCluster />
+          {type === "remotedb" && <RemoteDBFields values={draft} onChange={setField} />}
+          {type === "adapterdb" && <AdapterDBFields values={draft} onChange={setField} />}
 
-      {type === "morkdb" && (
-        <AtomDBConnectionForm>
-          <MorkMongoOptions />
-        </AtomDBConnectionForm>
-      )}
-
-      {type === "inmemorydb" && (
-        <AtomDBConnectionForm>
-          <InMemoryOptions />
-        </AtomDBConnectionForm>
-      )}
-
-      {type === "remotedb" && (
-        <AtomDBConnectionForm>
-          <RemoteDBOptions />
-        </AtomDBConnectionForm>
-      )}
-
-      {type === "adapterdb" && (
-        <AtomDBConnectionForm>
-          <AdapterDBOptions />
-        </AtomDBConnectionForm>
-      )}
+          <ActionButtonContainer>
+            <SaveButton variant="contained" color="success" type="submit">
+              Apply AtomDB settings
+            </SaveButton>
+          </ActionButtonContainer>
+        </ConfigForm>
+      </AtomDBConnectionForm>
     </AtomDBFormBox>
   )
 }

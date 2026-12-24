@@ -131,11 +131,11 @@ No fields.
 |---|---|---|
 | + Add Peer | | Adds a peer. The form opens with the template peers `peer1` and `peer2`. Remove any peer you do not need before applying. |
 | Peer UID | `peer1`, `peer2`, … | Assigned by the form. Read only. |
-| Main Connection | Redis + Mongo | Or Mork + Mongo. Opens the endpoint, port, Mongo User, and Mongo Pass fields. No cluster option. |
-| Local Persistence Type | In Memory | Or Redis + MongoDB, or MorkDB + MongoDB, which open the same connection fields. |
+| Main Connection | Redis + MongoDB | Or Mork + MongoDB, or In Memory. Opens the endpoint, port, MongoDB Username, and MongoDB Password fields. No cluster option. |
+| Local Persistence Type | In Memory | Or Redis + MongoDB, or Mork + MongoDB, which open the same connection fields. |
 | Trash icon | | Removes the peer. |
 
-A peer with an empty port is dropped when you apply.
+The form can't be applied while a peer has an empty port.
 
 **AdapterDB**
 
@@ -156,7 +156,7 @@ A peer with an empty port is dropped when you apply.
 | Save (Context Mapping) | | Stores the mapping. In Paste content mode, the server picks the file path. |
 | Export MeTTa on Mapping | On | Writes MeTTa files when the mapping runs. |
 | Reuse MongoDB Persistence | On | Keeps the adapter's existing MongoDB. |
-| Backend Type | MorkDB + MongoDB | Or In Memory, or Redis + MongoDB. Opens the fields of that type, including its cluster options. |
+| Backend Type | Mork + MongoDB | Or In Memory, or Redis + MongoDB. Opens the fields of that type, including its cluster options. |
 
 ### Agents section
 
@@ -206,10 +206,6 @@ Parameters are stored under `agents.<agent>.params` in the file.
 
 | Field | Key | Default |
 |---|---|---|
-| Unique Assignment | `unique_assignment_flag` | Off |
-| Positive Importance | `positive_importance_flag` | Off |
-| Disregard Importance | `disregard_importance_flag` | Off |
-| Unique Value | `unique_value_flag` | Off |
 | Max Successful Creation per Round | `max_successful_creation_per_round` | `10` |
 | Max Unproductive Visits per Round | `max_unproductive_visits_per_round` | `500` |
 | Max Visit Attempts per Round | `max_visit_attempts_per_round` | `20` |
@@ -263,8 +259,8 @@ The server tabs list every machine named in the saved configuration. `localhost`
 
 | Action | What it does |
 |---|---|
-| Start AtomDB | Runs `das-cli db start` on the server selected in the tabs. Select that server first. The confirmation names the AtomDB type and the server. Redis, MongoDB, and MorkDB containers already running there are kept. |
-| Stop AtomDB | Shown in place of Start AtomDB while the AtomDB is online. Runs `das-cli db stop` on the server selected in the tabs. Its components stop. Redis is started without persistence (`--save ""` and `--appendonly no`), so stopping it drops the Redis data. With Redis Cluster or Mongo Cluster, the `localhost` tab walks every cluster node and stops it through its Docker context. With a Remote DB, every tab does this for all peers: Save copies the configuration with an empty Docker context, and `config set` on each machine creates those contexts there, so `db stop` walks every Redis + Mongo peer and stops those databases on their own machines. A Mork peer is not stopped. |
+| Start AtomDB | Runs `das-cli database start` on the server selected in the tabs. Select that server first. The confirmation names the AtomDB type and the server. Redis, MongoDB, and MorkDB containers already running there are kept. |
+| Stop AtomDB | Shown in place of Start AtomDB while the AtomDB is online. Runs `das-cli database stop` on the server selected in the tabs. Its components stop. Redis is started without persistence (`--save ""` and `--appendonly no`), so stopping it drops the Redis data. With Redis Cluster or Mongo Cluster, the `localhost` tab walks every cluster node and stops it through its Docker context. With a Remote DB, every tab does this for all peers: Save copies the configuration with an empty Docker context, and `config set` on each machine creates those contexts there, so `db stop` walks every Redis + Mongo peer and stops those databases on their own machines. A Mork peer is not stopped. |
 | Start Architecture | Starts the services checked in the selector, each on the machine set for it in the configuration. Disabled until the AtomDB is online. The confirmation lists the services. |
 | Stop Architecture | Shown in place of Start Architecture while the architecture is online. Stops the services checked in the selector. |
 | Arrow next to Start/Stop Architecture | Opens the service selector. |
@@ -337,7 +333,7 @@ From top to bottom: the chart toolbar, the CPU and memory charts, the machine su
 | Memory (GB) | Memory of its container. |
 | Status | Running, Offline, or another container state, shown in red. |
 | Health | Healthy or Unhealthy, from the container health check. **Running** when the container has no check. |
-| Actions | Start, enabled while stopped. Stop and Restart, enabled while running. Each runs on the machine set for that service in the configuration. |
+| Actions | View service activity, Start, Stop, and Restart. The document icon opens a modal with the live logs of that service. Start is enabled while stopped. Stop and Restart are enabled while running. Start, Stop, and Restart run on the server shown. |
 
 Clicking a row selects it and filters the charts. Clicking it again clears the selection.
 
